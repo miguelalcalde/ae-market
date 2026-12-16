@@ -25,3 +25,32 @@ Always run `pnpm typecheck`, `pnpm test`, and `pnpm build` before opening or upd
 - Keep changes focused, minimal, and easy to demo live.
 - Do not introduce required external databases or paid API keys unless a task explicitly asks for them; keep `pnpm test` self-contained with zero network calls.
 - Preserve the clean monochrome-plus-semantic-status visual style (Geist typography, crisp borders, high contrast).
+
+## Trying a change for real
+
+Everything runs locally with no keys, database, or network beyond Open Food Facts images:
+
+- `pnpm dev` serves the app on http://localhost:3000. Check `/` (storefront + basket), `/products/<barcode>` (e.g. `/products/8076809513753`), and `/ops` (back-office, Low Stock filter, supplier select).
+- `curl 'localhost:3000/api/products?lowStock=true'` exercises the JSON API (`?aisle=`, `?q=`, `?lowStock=true`).
+- Product images load from `images.openfoodfacts.org`; without network they'll be broken but everything else works.
+- The basket (and "place order") is in-memory React state, so there is nothing to persist or seed; a reload clears it.
+- `next dev` appends a Next.js agent-rules block to this file; commit it rather than reverting it.
+- A Vercel preview behind Deployment Protection is closed to agents (it needs a Vercel login); use the local dev server.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
