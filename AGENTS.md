@@ -2,6 +2,10 @@
 
 AE Market is a deliberately minimal Next.js (App Router, TypeScript, Tailwind CSS v4) supermarket storefront and operations app designed to be extended incrementally via pull requests.
 
+## Required reading for UI PRs
+
+Read [`DESIGN.md`](./DESIGN.md) before any change to what people see. It sets the visual tokens and WCAG contrast minimums, requires `@ui-sdk/react` parts for every control, and defines the agent-operability rules (unique control names, `on*Change` state, `data-agent-confirm`, the `createAgent` + WebMCP bridge). Its checklist is part of the PR. Before using a ui-sdk part, read its page under `node_modules/@ui-sdk/react/docs/` (start at `docs/llms.txt`).
+
 ## Commands
 
 ```bash
@@ -24,7 +28,7 @@ Always run `pnpm typecheck`, `pnpm test`, and `pnpm build` before opening or upd
 
 - Keep changes focused, minimal, and easy to demo live.
 - Do not introduce required external databases or paid API keys unless a task explicitly asks for them; keep `pnpm test` self-contained with zero network calls.
-- Preserve the clean monochrome-plus-semantic-status visual style (Geist typography, crisp borders, high contrast).
+- Preserve the clean monochrome-plus-semantic-status visual style (Geist typography, crisp borders, high contrast); `DESIGN.md` has the specifics.
 
 ## Trying a change for real
 
