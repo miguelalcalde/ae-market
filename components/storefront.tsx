@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpDown, Check, ChevronDown, RotateCcw, Search } from "lucide-react";
+import { ArrowRight, ArrowUpDown, Check, ChevronDown, RotateCcw, Search, Tag, X } from "lucide-react";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
@@ -21,8 +21,10 @@ import { StockBadge } from "@/components/stock-badge";
 import {
   DIETARY_FILTERS,
   PRODUCT_SORTS,
+  WEEKLY_SPECIAL,
   filterProducts,
   formatPrice,
+  isOnPromo,
   sortProducts,
   stockStatus,
   type DietaryFilter,
@@ -51,6 +53,7 @@ export function Storefront({
   const [query, setQuery] = useState("");
   const [dietary, setDietary] = useState<DietaryFilter[]>([]);
   const [sort, setSort] = useState<ProductSort>("featured");
+  const [specialsDismissed, setSpecialsDismissed] = useState(false);
 
   const filtered = useMemo(
     () => sortProducts(filterProducts(products, { aisle: selectedAisle, query, dietary }), sort),
@@ -64,8 +67,18 @@ export function Storefront({
     setDietary([]);
   }
 
+  function shopSpecials() {
+    setQuery("");
+    setDietary([]);
+    setSelectedAisle(WEEKLY_SPECIAL.aisle);
+  }
+
   return (
     <div className="space-y-6">
+      {specialsDismissed ? null : (
+        <WeeklySpecialsBanner onShop={shopSpecials} onDismiss={() => setSpecialsDismissed(true)} />
+      )}
+
       <section className="flex flex-col gap-4 border-b border-neutral-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-xs uppercase tracking-wider text-ink-muted">
@@ -237,6 +250,11 @@ export function Storefront({
                         {product.aisle}
                       </span>
                       <StockBadge product={product} />
+                      {isOnPromo(product, WEEKLY_SPECIAL) ? (
+                        <span className="rounded bg-stock-ok-bg px-1.5 py-0.5 font-mono text-[11px] font-bold text-stock-ok">
+                          −{WEEKLY_SPECIAL.percentOff}% this week
+                        </span>
+                      ) : null}
                     </div>
 
                     <div className="mt-auto flex items-center justify-between pt-4">
@@ -253,5 +271,58 @@ export function Storefront({
         </ul>
       )}
     </div>
+  );
+}
+
+/** Dismissible promo for this week's special; the discount itself applies in the basket. */
+function WeeklySpecialsBanner({ onShop, onDismiss }: { onShop: () => void; onDismiss: () => void }) {
+  const { aisle, percentOff } = WEEKLY_SPECIAL;
+  return (
+    <section
+      aria-label="Weekly Specials"
+      className="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-white p-4 sm:flex-row sm:items-center"
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+        <span
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-stock-ok-bg text-stock-ok"
+          aria-hidden="true"
+        >
+          <Tag className="h-4 w-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="font-mono text-xs uppercase tracking-wider text-ink-muted">Weekly Specials</p>
+          <p className="text-sm font-semibold text-ink">
+            {percentOff}% off {aisle} this week{" "}
+            <span className="ml-1 rounded bg-stock-ok-bg px-1.5 py-0.5 font-mono text-[11px] font-bold text-stock-ok">
+              −{percentOff}%
+            </span>
+          </p>
+          <p className="text-xs text-ink-muted">Taken off at the basket, no code needed.</p>
+        </div>
+      </div>
+      <div className="flex items-center gap-2 self-end sm:self-auto">
+        <Button
+          onClick={onShop}
+          aria-label={`Shop ${aisle} specials`}
+          className={cx(
+            "inline-flex h-8 items-center gap-1.5 rounded-lg bg-ink px-3 text-xs font-medium text-white transition-colors hover:bg-neutral-800",
+            focusRing,
+          )}
+        >
+          Shop {aisle}
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Button>
+        <Button
+          onClick={onDismiss}
+          aria-label="Dismiss Weekly Specials banner"
+          className={cx(
+            "inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-neutral-100 hover:text-ink",
+            focusRing,
+          )}
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </div>
+    </section>
   );
 }

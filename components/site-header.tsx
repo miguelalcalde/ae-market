@@ -37,7 +37,7 @@ function NavLink({
 
 export function SiteHeader() {
   const pathname = usePathname() ?? "/";
-  const { itemCount, subtotal } = useBasket();
+  const { itemCount, total } = useBasket();
   const isOps = pathname.startsWith("/ops");
 
   return (
@@ -79,9 +79,9 @@ export function SiteHeader() {
           <span className="rounded-full bg-ink px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white tabular-nums">
             {itemCount}
           </span>
-          {subtotal > 0 && (
+          {total > 0 && (
             <span className="hidden font-mono text-xs text-ink-muted tabular-nums sm:inline">
-              {formatPrice(subtotal)}
+              {formatPrice(total)}
             </span>
           )}
         </DrawerTrigger>

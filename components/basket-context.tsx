@@ -20,13 +20,24 @@ import {
   DrawerDescription,
   DrawerTitle,
 } from "@ui-sdk/react/drawer";
-import { calculateBasketTotals, formatPrice, type BasketItem, type Product } from "@/lib/catalog";
+import {
+  WEEKLY_SPECIAL,
+  calculateBasketTotals,
+  formatPrice,
+  isOnPromo,
+  type BasketItem,
+  type Product,
+} from "@/lib/catalog";
 import { focusRing } from "@/lib/ui";
 
 interface BasketContextValue {
   items: BasketItem[];
   itemCount: number;
   subtotal: number;
+  /** Taken off by the Weekly Special. */
+  savings: number;
+  /** What the customer pays. */
+  total: number;
   isOpen: boolean;
   setOpen: (open: boolean) => void;
   openBasket: () => void;
@@ -62,8 +73,8 @@ export function BasketProvider({
     [products],
   );
 
-  const { itemCount, subtotal } = useMemo(
-    () => calculateBasketTotals(items, products),
+  const { itemCount, subtotal, savings, total } = useMemo(
+    () => calculateBasketTotals(items, products, WEEKLY_SPECIAL),
     [items, products],
   );
 
@@ -120,6 +131,8 @@ export function BasketProvider({
         items,
         itemCount,
         subtotal,
+        savings,
+        total,
         isOpen,
         setOpen: setIsOpen,
         openBasket: () => setIsOpen(true),
@@ -149,7 +162,9 @@ export function BasketProvider({
           <DrawerDescription className="sr-only">
             {itemCount === 0
               ? "Your basket is empty."
-              : `${itemsLabel}, subtotal ${formatPrice(subtotal)}.`}
+              : savings > 0
+                ? `${itemsLabel}, subtotal ${formatPrice(subtotal)}, Pantry promo saves ${formatPrice(savings)}, total ${formatPrice(total)}.`
+                : `${itemsLabel}, total ${formatPrice(total)}.`}
           </DrawerDescription>
 
           <div className="flex-1 overflow-y-auto px-5 py-4">
@@ -176,6 +191,7 @@ export function BasketProvider({
                 {items.map((item) => {
                   const product = productByBarcode.get(item.barcode);
                   if (!product) return null;
+                  const onPromo = isOnPromo(product, WEEKLY_SPECIAL);
                   return (
                     <li key={item.barcode} className="flex items-center gap-3 py-3">
                       <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50">
@@ -183,9 +199,16 @@ export function BasketProvider({
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-ink">{product.name}</p>
-                        <p className="text-xs text-ink-muted">
-                          {product.brand} ·{" "}
-                          <span className="font-mono tabular-nums">{formatPrice(product.price)}</span>
+                        <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-ink-muted">
+                          <span>
+                            {product.brand} ·{" "}
+                            <span className="font-mono tabular-nums">{formatPrice(product.price)}</span>
+                          </span>
+                          {onPromo ? (
+                            <span className="rounded bg-stock-ok-bg px-1 font-mono text-[11px] font-bold text-stock-ok">
+                              −{WEEKLY_SPECIAL.percentOff}% {WEEKLY_SPECIAL.aisle}
+                            </span>
+                          ) : null}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -223,12 +246,29 @@ export function BasketProvider({
 
           {items.length > 0 && (
             <div className="space-y-3 border-t border-neutral-200 bg-neutral-50 px-5 py-4">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-ink-muted">Subtotal</span>
-                <span className="font-mono text-base font-semibold tabular-nums">
-                  {formatPrice(subtotal)}
-                </span>
-              </div>
+              <dl className="space-y-1.5 text-sm">
+                {savings > 0 ? (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <dt className="text-ink-muted">Subtotal</dt>
+                      <dd className="font-mono tabular-nums">{formatPrice(subtotal)}</dd>
+                    </div>
+                    <div className="flex items-center justify-between text-stock-ok">
+                      <dt>
+                        Pantry promo{" "}
+                        <span className="font-mono text-xs font-bold">(−{WEEKLY_SPECIAL.percentOff}%)</span>
+                      </dt>
+                      <dd className="font-mono tabular-nums">−{formatPrice(savings)}</dd>
+                    </div>
+                  </>
+                ) : null}
+                <div className="flex items-center justify-between">
+                  <dt className={savings > 0 ? "font-medium text-ink" : "text-ink-muted"}>
+                    {savings > 0 ? "Total" : "Subtotal"}
+                  </dt>
+                  <dd className="font-mono text-base font-semibold tabular-nums">{formatPrice(total)}</dd>
+                </div>
+              </dl>
 
               <div className="grid grid-cols-[auto_1fr] gap-2">
                 <AlertDialog>
@@ -264,7 +304,8 @@ export function BasketProvider({
                     </AlertDialogTitle>
                     <AlertDialogDescription className="text-ink-muted">
                       {itemsLabel} totalling{" "}
-                      <span className="font-mono tabular-nums">{formatPrice(subtotal)}</span>, for
+                      <span className="font-mono tabular-nums">{formatPrice(total)}</span>
+                      {savings > 0 ? ` (${formatPrice(savings)} Pantry promo applied)` : ""}, for
                       click &amp; collect.
                     </AlertDialogDescription>
                     <div className="flex justify-end gap-2">
@@ -272,7 +313,7 @@ export function BasketProvider({
                       <AlertDialogClose
                         value="confirm"
                         action={placeDemoOrder}
-                        data-agent-confirm={`Places an order for ${itemsLabel} totalling ${formatPrice(subtotal)}`}
+                        data-agent-confirm={`Places an order for ${itemsLabel} totalling ${formatPrice(total)}`}
                         className={primaryButton}
                       >
                         Confirm order

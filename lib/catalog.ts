@@ -167,25 +167,66 @@ export function sortInventory(
   return [...products].sort((a, b) => sign * (value(a) - value(b)));
 }
 
-export function calculateBasketTotals(items: BasketItem[], products: Product[] = catalog): {
+export interface Promo {
+  /** Aisle whose items get the discount. */
+  aisle: Aisle;
+  /** Whole percent off, 0–100. */
+  percentOff: number;
+}
+
+/** This week's storefront special: 20% off everything in Pantry. */
+export const WEEKLY_SPECIAL: Promo = { aisle: "Pantry", percentOff: 20 };
+
+function roundCents(amount: number): number {
+  return Math.round(amount * 100) / 100;
+}
+
+export function isOnPromo(product: Product, promo: Promo | null | undefined): boolean {
+  return !!promo && promo.percentOff > 0 && product.aisle === promo.aisle;
+}
+
+/** What `amount` is worth off at `percentOff`, rounded to the cent and clamped to 0–100%. */
+export function discountAmount(amount: number, percentOff: number): number {
+  const pct = Math.min(Math.max(percentOff, 0), 100);
+  return roundCents((amount * pct) / 100);
+}
+
+export interface BasketTotals {
   itemCount: number;
+  /** Before any promo. */
   subtotal: number;
-} {
+  /** Taken off by the promo; 0 without one. */
+  savings: number;
+  /** What the customer pays: subtotal − savings. */
+  total: number;
+}
+
+/**
+ * Sums the basket. With a `promo`, items in its aisle are discounted: the discount is taken
+ * on each line's total and rounded to the cent, so savings match what the lines show.
+ */
+export function calculateBasketTotals(
+  items: BasketItem[],
+  products: Product[] = catalog,
+  promo: Promo | null = null,
+): BasketTotals {
   let itemCount = 0;
   let subtotal = 0;
+  let savings = 0;
 
   for (const item of items) {
     if (item.quantity <= 0) continue;
     const product = products.find((entry) => entry.barcode === item.barcode);
     if (!product) continue;
+    const line = product.price * item.quantity;
     itemCount += item.quantity;
-    subtotal += product.price * item.quantity;
+    subtotal += line;
+    if (promo && isOnPromo(product, promo)) savings += discountAmount(line, promo.percentOff);
   }
 
-  return {
-    itemCount,
-    subtotal: Math.round(subtotal * 100) / 100,
-  };
+  subtotal = roundCents(subtotal);
+  savings = roundCents(savings);
+  return { itemCount, subtotal, savings, total: roundCents(subtotal - savings) };
 }
 
 export function formatPrice(amount: number): string {
