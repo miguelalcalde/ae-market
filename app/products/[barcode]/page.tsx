@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Barcode, Building2 } from "lucide-react";
+import { CopyBarcodeButton } from "@/components/copy-barcode-button";
 import { NutriScoreBadge } from "@/components/nutriscore-badge";
 import { ProductActions } from "@/components/product-actions";
 import { StockBadge } from "@/components/stock-badge";
@@ -109,8 +110,11 @@ export default async function ProductDetailPage({
                   <Barcode className="h-3.5 w-3.5" aria-hidden="true" />
                   Open Food Facts EAN
                 </dt>
-                <dd className="mt-1 font-mono text-xs font-medium text-ink tabular-nums">
-                  {product.barcode}
+                <dd className="mt-1 flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs font-medium text-ink tabular-nums">
+                    {product.barcode}
+                  </span>
+                  <CopyBarcodeButton barcode={product.barcode} name={product.name} />
                 </dd>
               </div>
             </div>
