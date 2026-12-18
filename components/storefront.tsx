@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, Plus, Search } from "lucide-react";
+import { Check, Plus, RotateCcw, Search } from "lucide-react";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
@@ -10,10 +10,24 @@ import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
 import { useBasket } from "@/components/basket-context";
 import { NutriScoreBadge } from "@/components/nutriscore-badge";
 import { StockBadge } from "@/components/stock-badge";
-import { filterProducts, formatPrice, stockStatus, type Product } from "@/lib/catalog";
+import {
+  DIETARY_FILTERS,
+  filterProducts,
+  formatPrice,
+  stockStatus,
+  type DietaryFilter,
+  type Product,
+} from "@/lib/catalog";
 import { cx, focusRing } from "@/lib/ui";
 
 const ALL = "All";
+
+const chipClass = cx(
+  "group inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors",
+  "border-neutral-300 bg-white text-ink-muted hover:bg-neutral-50 hover:text-ink",
+  "data-pressed:border-ink data-pressed:bg-ink data-pressed:text-white",
+  focusRing,
+);
 
 export function Storefront({
   products,
@@ -24,12 +38,20 @@ export function Storefront({
 }) {
   const [selectedAisle, setSelectedAisle] = useState(ALL);
   const [query, setQuery] = useState("");
+  const [dietary, setDietary] = useState<DietaryFilter[]>([]);
   const { addItem } = useBasket();
 
   const filtered = useMemo(
-    () => filterProducts(products, { aisle: selectedAisle, query }),
-    [products, selectedAisle, query],
+    () => filterProducts(products, { aisle: selectedAisle, query, dietary }),
+    [products, selectedAisle, query, dietary],
   );
+  const anyFilterActive = selectedAisle !== ALL || query.trim() !== "" || dietary.length > 0;
+
+  function resetFilters() {
+    setSelectedAisle(ALL);
+    setQuery("");
+    setDietary([]);
+  }
 
   return (
     <div className="space-y-6">
@@ -80,18 +102,40 @@ export function Storefront({
               key={aisle}
               value={aisle}
               aria-label={aisle === ALL ? "Show all aisles" : `Show ${aisle}`}
-              className={cx(
-                "group inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors",
-                "border-neutral-300 bg-white text-ink-muted hover:bg-neutral-50 hover:text-ink",
-                "data-pressed:border-ink data-pressed:bg-ink data-pressed:text-white",
-                focusRing,
-              )}
+              className={chipClass}
             >
               <Check className="hidden h-3.5 w-3.5 group-data-pressed:block" aria-hidden="true" />
               {aisle === ALL ? "All aisles" : aisle}
             </Toggle>
           ))}
         </ToggleGroup>
+        <span className="hidden h-6 w-px bg-neutral-200 sm:block" aria-hidden="true" />
+        <ToggleGroup
+          multiple
+          aria-label="Dietary filters"
+          value={dietary}
+          onValueChange={(value) => setDietary(value as DietaryFilter[])}
+          className="flex flex-wrap items-center gap-2"
+        >
+          {DIETARY_FILTERS.map((filter) => (
+            <Toggle key={filter.id} value={filter.id} aria-label={filter.label} className={chipClass}>
+              <Check className="hidden h-3.5 w-3.5 group-data-pressed:block" aria-hidden="true" />
+              {filter.label}
+            </Toggle>
+          ))}
+        </ToggleGroup>
+        {anyFilterActive ? (
+          <Button
+            onClick={resetFilters}
+            className={cx(
+              "inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-ink underline-offset-4 hover:underline",
+              focusRing,
+            )}
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            Reset filters
+          </Button>
+        ) : null}
         <p aria-live="polite" className="ml-auto font-mono text-xs text-ink-muted tabular-nums">
           {filtered.length} {filtered.length === 1 ? "product" : "products"}
         </p>
@@ -99,7 +143,7 @@ export function Storefront({
 
       {filtered.length === 0 ? (
         <div className="rounded-xl border border-dashed border-neutral-300 bg-white py-12 text-center text-sm text-ink-muted">
-          No products match &ldquo;{query}&rdquo;
+          No products match {query.trim() ? <>&ldquo;{query}&rdquo;</> : "these filters"}
           {selectedAisle !== ALL ? ` in ${selectedAisle}` : ""}.
         </div>
       ) : (

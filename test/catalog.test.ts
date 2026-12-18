@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  DIETARY_FILTERS,
   calculateBasketTotals,
   filterProducts,
   getAisles,
@@ -8,6 +9,7 @@ import {
   getProducts,
   grossMarginPct,
   isLowStock,
+  matchesDietaryFilters,
   stockStatus,
   type Product,
 } from "../lib/catalog.ts";
@@ -67,4 +69,61 @@ test("stockStatus is in above the reorder point, low at or below it, out at zero
   assert.equal(stockStatus({ ...base, stock: 20, reorderPoint: 20 }), "low");
   assert.equal(stockStatus({ ...base, stock: 1, reorderPoint: 20 }), "low");
   assert.equal(stockStatus({ ...base, stock: 0, reorderPoint: 20 }), "out");
+});
+
+test("dietary filters keep Nutri-Score A–B and drop products with the excluded allergens", () => {
+  const products = getProducts();
+
+  const nutri = filterProducts(products, { dietary: ["nutri-ab"] });
+  assert.ok(nutri.length > 0 && nutri.length < products.length);
+  assert.ok(nutri.every((product) => product.nutriScore === "A" || product.nutriScore === "B"));
+
+  const glutenFree = filterProducts(products, { dietary: ["gluten-free"] });
+  assert.ok(glutenFree.length > 0 && glutenFree.length < products.length);
+  assert.ok(glutenFree.every((product) => !product.allergens.includes("gluten")));
+
+  const dairyFree = filterProducts(products, { dietary: ["dairy-free"] });
+  assert.ok(dairyFree.length > 0 && dairyFree.length < products.length);
+  assert.ok(dairyFree.every((product) => !product.allergens.includes("milk")));
+
+  const nutFree = filterProducts(products, { dietary: ["nut-free"] });
+  assert.ok(nutFree.length > 0 && nutFree.length < products.length);
+  assert.ok(
+    nutFree.every((product) => !product.allergens.includes("nuts") && !product.allergens.includes("peanuts")),
+  );
+});
+
+test("nut-free excludes peanuts as well as tree nuts", () => {
+  const base = getProducts()[0] as Product;
+  assert.equal(matchesDietaryFilters({ ...base, allergens: ["peanuts"] }, ["nut-free"]), false);
+  assert.equal(matchesDietaryFilters({ ...base, allergens: ["nuts"] }, ["nut-free"]), false);
+  assert.equal(matchesDietaryFilters({ ...base, allergens: ["milk"] }, ["nut-free"]), true);
+});
+
+test("dietary filters combine with each other (all must match) and with aisle + search", () => {
+  const products = getProducts();
+  const all = DIETARY_FILTERS.map((filter) => filter.id);
+
+  const strict = filterProducts(products, { dietary: all });
+  assert.deepEqual(
+    strict,
+    products.filter((product) => DIETARY_FILTERS.every((filter) => filter.test(product))),
+  );
+
+  const pantryGlutenFree = filterProducts(products, { aisle: "Pantry", dietary: ["gluten-free"] });
+  assert.ok(pantryGlutenFree.length > 0);
+  assert.ok(
+    pantryGlutenFree.every((product) => product.aisle === "Pantry" && !product.allergens.includes("gluten")),
+  );
+
+  // Oatly is dairy-free, so searching for it with Dairy-free on still finds it.
+  assert.deepEqual(
+    filterProducts(products, { query: "oatly", dietary: ["dairy-free"] }).map((product) => product.barcode),
+    ["7394376616228"],
+  );
+  // Barilla pesto has milk: search + Dairy-free leaves nothing.
+  assert.equal(filterProducts(products, { query: "pesto", dietary: ["dairy-free"] }).length, 0);
+
+  // No dietary filters is the same as not passing the option.
+  assert.deepEqual(filterProducts(products, { dietary: [] }), products);
 });
