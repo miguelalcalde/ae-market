@@ -4,6 +4,7 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { AgentBridge } from "@/components/agent-bridge";
 import { BasketProvider } from "@/components/basket-context";
+import { AppToastRegion } from "@/components/basket-toast";
 import { SiteHeader } from "@/components/site-header";
 import { getProducts } from "@/lib/catalog";
 import { focusRing } from "@/lib/ui";
@@ -59,6 +60,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </div>
             </div>
           </footer>
+          <AppToastRegion />
         </BasketProvider>
       </body>
     </html>

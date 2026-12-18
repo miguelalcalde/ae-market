@@ -28,6 +28,7 @@ import {
   type BasketItem,
   type Product,
 } from "@/lib/catalog";
+import { showAddedToast } from "@/components/basket-toast";
 import { focusRing } from "@/lib/ui";
 
 interface BasketContextValue {
@@ -42,7 +43,8 @@ interface BasketContextValue {
   setOpen: (open: boolean) => void;
   openBasket: () => void;
   closeBasket: () => void;
-  addItem: (barcode: string) => void;
+  /** Adds one; shows the "Added … to basket" toast unless `toast: false` (e.g. the basket opens anyway). */
+  addItem: (barcode: string, options?: { toast?: boolean }) => void;
   updateQuantity: (barcode: string, delta: number) => void;
   /** Sets an item's quantity outright; 0 or less removes it. */
   setQuantity: (barcode: string, quantity: number) => void;
@@ -78,8 +80,10 @@ export function BasketProvider({
     [items, products],
   );
 
-  function addItem(barcode: string) {
+  function addItem(barcode: string, { toast = true }: { toast?: boolean } = {}) {
     setOrderPlacedId(null);
+    const product = productByBarcode.get(barcode);
+    if (toast && product) showAddedToast(product.name, () => setIsOpen(true));
     setItems((current) => {
       const existing = current.find((item) => item.barcode === barcode);
       if (existing) {

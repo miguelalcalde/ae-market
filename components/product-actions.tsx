@@ -33,7 +33,8 @@ export function ProductActions({
       </Button>
       <Button
         onClick={() => {
-          addItem(barcode);
+          // The basket opens right away, so no toast.
+          addItem(barcode, { toast: false });
           openBasket();
         }}
         disabled={outOfStock}

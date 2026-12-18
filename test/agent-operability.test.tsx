@@ -7,11 +7,14 @@ import { after, before, describe, test } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 import { AgentBridge } from "../components/agent-bridge.tsx";
 import { BasketProvider } from "../components/basket-context.tsx";
+import { AppToastRegion } from "../components/basket-toast.tsx";
 import { COPIED_MS, CopyBarcodeButton } from "../components/copy-barcode-button.tsx";
 import { OpsTable } from "../components/ops-table.tsx";
 import { PO_COPIED_MS } from "../components/reorder-po-dialog.tsx";
 import { SiteHeader } from "../components/site-header.tsx";
 import { Storefront } from "../components/storefront.tsx";
+import { ProductActions } from "../components/product-actions.tsx";
+import { toast } from "@ui-sdk/react/toast";
 import {
   DIETARY_FILTERS,
   WEEKLY_SPECIAL,
@@ -54,6 +57,7 @@ async function mount(page: React.ReactNode) {
       <AgentBridge />
       <SiteHeader />
       <main id="main">{page}</main>
+      <AppToastRegion />
     </BasketProvider>,
   );
   for (let tries = 0; !window.agent && tries < 100; tries++) await settle();
@@ -66,6 +70,8 @@ function settle(ms = 20) {
 }
 
 async function unmount() {
+  toast.dismiss();
+  await settle();
   root.unmount();
   await settle();
   container.remove();
@@ -238,6 +244,37 @@ describe("storefront is agent-operable", () => {
     ]);
     assert.equal(result.ok, true, JSON.stringify(result.error));
     find(agent().snapshot(), "Open basket, 2 items");
+  });
+
+  test("adding shows one bottom-right toast whose View basket opens the basket", async () => {
+    const region = document.querySelector('[data-slot="toast-region"]');
+    assert.ok(region, "the layout's ToastRegion is on the page");
+    assert.equal(region.getAttribute("data-side"), "bottom");
+    assert.equal(region.getAttribute("data-align"), "end");
+    // Each add updates the one toast in place, so it names the latest product and names stay unique.
+    const toasts = document.querySelectorAll('[data-slot="toast"]:not([data-ending-style])');
+    assert.equal(toasts.length, 1);
+    assert.equal(toasts[0].querySelector('[data-slot="toast-title"]')?.textContent, "Added Coca-Cola Zero Sugar to basket");
+
+    const snapshot = agent().snapshot();
+    assertUniqueNames(snapshot);
+    const notice = find(snapshot, "Added Coca-Cola Zero Sugar to basket");
+    assert.equal(notice.component, "toast");
+    assert.ok(notice.actions.includes("press"));
+    assert.deepEqual(notice.buttons, ["View basket", "Dismiss basket notification"]);
+
+    const viewed = await run([{ ref: "Added Coca-Cola Zero Sugar to basket", action: "press", args: ["View basket"] }]);
+    assert.equal(viewed.ok, true, JSON.stringify(viewed.error));
+    assert.equal(find(agent().snapshot(), "Basket").open, true);
+    await settle();
+    assert.equal(
+      document.querySelectorAll('[data-slot="toast"]:not([data-ending-style])').length,
+      0,
+      "View basket dismisses the toast",
+    );
+
+    const closed = await run([{ ref: "Close basket", action: "press" }]);
+    assert.equal(closed.ok, true, JSON.stringify(closed.error));
   });
 
   test("a product in the basket swaps its Add button for a quantity stepper", async () => {
@@ -503,5 +540,35 @@ describe("product detail barcode is copyable by an agent", () => {
 
     await settle(COPIED_MS + 50);
     assert.equal(status(), "");
+  });
+});
+
+describe("product detail add buttons and the basket toast", () => {
+  const product = products.find((item) => item.stock > 0)!;
+
+  before(() => mount(<ProductActions barcode={product.barcode} name={product.name} />));
+  after(unmount);
+
+  function liveToasts() {
+    return document.querySelectorAll('[data-slot="toast"]:not([data-ending-style])');
+  }
+
+  test("Add to basket shows the toast; Add & view basket opens the basket without one", async () => {
+    const added = await run([{ ref: `Add ${product.name} to basket`, action: "press" }]);
+    assert.equal(added.ok, true, JSON.stringify(added.error));
+    assert.equal(liveToasts().length, 1);
+    assert.equal(liveToasts()[0].textContent?.includes(`Added ${product.name} to basket`), true);
+
+    const dismissed = await run([{ ref: `Added ${product.name} to basket`, action: "press", args: ["Dismiss basket notification"] }]);
+    assert.equal(dismissed.ok, true, JSON.stringify(dismissed.error));
+    await settle();
+    assert.equal(liveToasts().length, 0);
+
+    const viewed = await run([{ ref: `Add ${product.name} and view basket`, action: "press" }]);
+    assert.equal(viewed.ok, true, JSON.stringify(viewed.error));
+    assert.equal(find(agent().snapshot(), "Basket").open, true);
+    const drawerText = [find(agent().snapshot(), "Basket").text ?? []].flat().join(" | ");
+    assert.ok(drawerText.includes("2 items"), drawerText);
+    assert.equal(liveToasts().length, 0, "the basket opens anyway, so no toast");
   });
 });
