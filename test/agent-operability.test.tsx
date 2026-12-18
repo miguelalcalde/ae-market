@@ -83,6 +83,11 @@ function find(snapshot: Snapshot, label: string) {
   return entry;
 }
 
+/** Labels of the controls on the page now, leaving out ones the bridge remembers as gone. */
+function onPage(snapshot: Snapshot): string[] {
+  return snapshot.flatMap((entry) => (entry.label && !entry.offPage ? [entry.label] : []));
+}
+
 /** Product names on the storefront grid, in order. */
 function shownProducts(): string[] {
   return Array.from(container.querySelectorAll("main article h2")).map(
@@ -167,10 +172,51 @@ describe("storefront is agent-operable", () => {
   test("agent adds products to the basket", async () => {
     const result = await run([
       { ref: "Add Spaghetti Nº5 to basket", action: "press" },
-      { ref: "Add Spaghetti Nº5 to basket", action: "press" },
       { ref: "Add Coca-Cola Zero Sugar to basket", action: "press" },
     ]);
     assert.equal(result.ok, true, JSON.stringify(result.error));
+    find(agent().snapshot(), "Open basket, 2 items");
+  });
+
+  test("a product in the basket swaps its Add button for a quantity stepper", async () => {
+    let snapshot = agent().snapshot();
+    assertUniqueNames(snapshot);
+    assert.ok(!labels(snapshot).includes("Add Spaghetti Nº5 to basket"), "Add gives way to the stepper");
+    const stepper = find(snapshot, "Quantity of Spaghetti Nº5");
+    assert.equal(stepper.value, 1);
+    for (const action of ["setValue", "increment", "decrement"]) {
+      assert.ok(stepper.actions.includes(action), `the stepper should take ${action}`);
+    }
+    find(snapshot, "Add Pesto alla Genovese to basket");
+
+    const stepped = await run([
+      { ref: "Quantity of Spaghetti Nº5", action: "increment" },
+      { ref: "Quantity of Spaghetti Nº5", action: "increment" },
+      { ref: "Quantity of Spaghetti Nº5", action: "decrement" },
+    ]);
+    assert.equal(stepped.ok, true, JSON.stringify(stepped.error));
+    snapshot = agent().snapshot();
+    assert.equal(find(snapshot, "Quantity of Spaghetti Nº5").value, 2);
+    find(snapshot, "Open basket, 3 items");
+
+    const typed = await run([{ ref: "Quantity of Coca-Cola Zero Sugar", action: "setValue", args: [4] }]);
+    assert.equal(typed.ok, true, JSON.stringify(typed.error));
+    find(agent().snapshot(), "Open basket, 6 items");
+
+    // At 1 the minus becomes Remove, which takes the item out and brings Add back.
+    const one = await run([{ ref: "Quantity of Coca-Cola Zero Sugar", action: "setValue", args: [1] }]);
+    assert.equal(one.ok, true, JSON.stringify(one.error));
+    assert.equal(find(agent().snapshot(), "Quantity of Coca-Cola Zero Sugar").value, 1);
+    const removed = await run([{ ref: "Remove Coca-Cola Zero Sugar from basket", action: "press" }]);
+    assert.equal(removed.ok, true, JSON.stringify(removed.error));
+    snapshot = agent().snapshot();
+    assertUniqueNames(snapshot.filter((entry) => !entry.offPage));
+    assert.ok(!onPage(snapshot).includes("Quantity of Coca-Cola Zero Sugar"), "Remove takes the item out");
+    find(snapshot, "Add Coca-Cola Zero Sugar to basket");
+    find(snapshot, "Open basket, 2 items");
+
+    const back = await run([{ ref: "Add Coca-Cola Zero Sugar to basket", action: "press" }]);
+    assert.equal(back.ok, true, JSON.stringify(back.error));
     find(agent().snapshot(), "Open basket, 3 items");
   });
 

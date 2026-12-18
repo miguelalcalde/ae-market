@@ -2,12 +2,12 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, Plus, RotateCcw, Search } from "lucide-react";
+import { Check, RotateCcw, Search } from "lucide-react";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
-import { useBasket } from "@/components/basket-context";
+import { CardBasketControl } from "@/components/card-basket-control";
 import { NutriScoreBadge } from "@/components/nutriscore-badge";
 import { StockBadge } from "@/components/stock-badge";
 import {
@@ -39,7 +39,6 @@ export function Storefront({
   const [selectedAisle, setSelectedAisle] = useState(ALL);
   const [query, setQuery] = useState("");
   const [dietary, setDietary] = useState<DietaryFilter[]>([]);
-  const { addItem } = useBasket();
 
   const filtered = useMemo(
     () => filterProducts(products, { aisle: selectedAisle, query, dietary }),
@@ -195,19 +194,7 @@ export function Storefront({
                       <span className="font-mono text-base font-semibold text-ink tabular-nums">
                         {formatPrice(product.price)}
                       </span>
-                      <Button
-                        onClick={() => addItem(product.barcode)}
-                        disabled={out}
-                        aria-label={`Add ${product.name} to basket`}
-                        className={cx(
-                          "inline-flex h-8 items-center gap-1 rounded-lg bg-ink px-3 text-xs font-medium text-white transition-colors hover:bg-neutral-800",
-                          "data-disabled:cursor-not-allowed data-disabled:bg-neutral-200 data-disabled:text-ink-muted",
-                          focusRing,
-                        )}
-                      >
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        Add
-                      </Button>
+                      <CardBasketControl product={product} disabled={out} />
                     </div>
                   </div>
                 </article>
