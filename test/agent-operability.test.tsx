@@ -17,6 +17,8 @@ import {
   getProducts,
   getSuppliers,
   isLowStock,
+  sortInventory,
+  sortProducts,
 } from "../lib/catalog.ts";
 
 type Agent = NonNullable<typeof window.agent>;
@@ -121,6 +123,39 @@ describe("storefront is agent-operable", () => {
       assert.ok(add.actions.includes("press"), `${add.label} should be pressable`);
     }
     find(snapshot, "Open basket, 0 items");
+    const sort = find(snapshot, "Sort products");
+    assert.equal(sort.component, "select");
+    assert.equal(sort.value, "featured");
+  });
+
+  test("agent sorts the grid by price and Nutri-Score, then back to featured", async () => {
+    const names = (sort: Parameters<typeof sortProducts>[1]) =>
+      sortProducts(products, sort).map((product) => product.name);
+
+    for (const sort of ["price-asc", "price-desc", "nutri-score"] as const) {
+      const result = await run([{ ref: "Sort products", action: "setValue", args: [sort] }]);
+      assert.equal(result.ok, true, JSON.stringify(result.error));
+      assert.deepEqual(shownProducts(), names(sort), sort);
+      assert.equal(find(agent().snapshot(), "Sort products").value, sort);
+    }
+
+    // Sorting applies to the filtered grid too.
+    const pantry = await run([
+      { ref: "Sort products", action: "setValue", args: ["price-desc"] },
+      { ref: "Filter by aisle", action: "setValue", args: ["Pantry"] },
+    ]);
+    assert.equal(pantry.ok, true, JSON.stringify(pantry.error));
+    assert.deepEqual(
+      shownProducts(),
+      sortProducts(filterProducts(products, { aisle: "Pantry" }), "price-desc").map((p) => p.name),
+    );
+
+    const reset = await run([
+      { ref: "Filter by aisle", action: "setValue", args: ["All"] },
+      { ref: "Sort products", action: "setValue", args: ["featured"] },
+    ]);
+    assert.equal(reset.ok, true, JSON.stringify(reset.error));
+    assert.deepEqual(shownProducts(), names("featured"));
   });
 
   test("agent searches the catalog", async () => {
@@ -259,11 +294,52 @@ describe("store ops is agent-operable", () => {
     return container.querySelectorAll("main tbody tr").length;
   }
 
+  /** Product names in the ops table, in order. */
+  function shownRows(): string[] {
+    return Array.from(container.querySelectorAll("main tbody tr td:first-child a")).map(
+      (node) => node.textContent?.trim() ?? "",
+    );
+  }
+
+  function ariaSort(): Record<string, string> {
+    return Object.fromEntries(
+      Array.from(container.querySelectorAll("main thead th[aria-sort]")).map((th) => [
+        th.querySelector("button")?.getAttribute("aria-label") ?? "",
+        th.getAttribute("aria-sort") ?? "",
+      ]),
+    );
+  }
+
   test("snapshot names the low-stock toggle and supplier select", () => {
     const snapshot = agent().snapshot();
     assertUniqueNames(snapshot);
     assert.equal(find(snapshot, "Show low stock only").component, "toggle");
     assert.equal(find(snapshot, "Filter by supplier").component, "select");
+    for (const name of ["Sort by stock", "Sort by retail price", "Sort by gross margin"]) {
+      assert.ok(find(snapshot, name).actions.includes("press"), `${name} should be pressable`);
+    }
+  });
+
+  test("agent sorts the table by stock, retail price and gross margin, both ways", async () => {
+    const names = (key: Parameters<typeof sortInventory>[1], dir: "asc" | "desc") =>
+      sortInventory(products, key, dir).map((product) => product.name);
+
+    for (const [label, key] of [
+      ["Sort by stock", "stock"],
+      ["Sort by retail price", "price"],
+      ["Sort by gross margin", "margin"],
+    ] as const) {
+      const asc = await run([{ ref: label, action: "press" }]);
+      assert.equal(asc.ok, true, JSON.stringify(asc.error));
+      assert.deepEqual(shownRows(), names(key, "asc"), `${key} ascending`);
+      assert.equal(ariaSort()[label], "ascending");
+      assert.equal(Object.values(ariaSort()).filter((value) => value !== "none").length, 1);
+
+      const desc = await run([{ ref: label, action: "press" }]);
+      assert.equal(desc.ok, true, JSON.stringify(desc.error));
+      assert.deepEqual(shownRows(), names(key, "desc"), `${key} descending`);
+      assert.equal(ariaSort()[label], "descending");
+    }
   });
 
   test("agent filters to low-stock SKUs", async () => {

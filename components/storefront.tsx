@@ -2,21 +2,32 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, RotateCcw, Search } from "lucide-react";
+import { ArrowUpDown, Check, ChevronDown, RotateCcw, Search } from "lucide-react";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+  SelectValue,
+} from "@ui-sdk/react/select";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
 import { CardBasketControl } from "@/components/card-basket-control";
 import { NutriScoreBadge } from "@/components/nutriscore-badge";
 import { StockBadge } from "@/components/stock-badge";
 import {
   DIETARY_FILTERS,
+  PRODUCT_SORTS,
   filterProducts,
   formatPrice,
+  sortProducts,
   stockStatus,
   type DietaryFilter,
   type Product,
+  type ProductSort,
 } from "@/lib/catalog";
 import { cx, focusRing } from "@/lib/ui";
 
@@ -39,10 +50,11 @@ export function Storefront({
   const [selectedAisle, setSelectedAisle] = useState(ALL);
   const [query, setQuery] = useState("");
   const [dietary, setDietary] = useState<DietaryFilter[]>([]);
+  const [sort, setSort] = useState<ProductSort>("featured");
 
   const filtered = useMemo(
-    () => filterProducts(products, { aisle: selectedAisle, query, dietary }),
-    [products, selectedAisle, query, dietary],
+    () => sortProducts(filterProducts(products, { aisle: selectedAisle, query, dietary }), sort),
+    [products, selectedAisle, query, dietary, sort],
   );
   const anyFilterActive = selectedAisle !== ALL || query.trim() !== "" || dietary.length > 0;
 
@@ -135,9 +147,46 @@ export function Storefront({
             Reset filters
           </Button>
         ) : null}
-        <p aria-live="polite" className="ml-auto font-mono text-xs text-ink-muted tabular-nums">
-          {filtered.length} {filtered.length === 1 ? "product" : "products"}
-        </p>
+        <div className="ml-auto flex items-center gap-3">
+          <p aria-live="polite" className="font-mono text-xs text-ink-muted tabular-nums">
+            {filtered.length} {filtered.length === 1 ? "product" : "products"}
+          </p>
+          <Field>
+            <FieldLabel className="sr-only">Sort products</FieldLabel>
+            <Select
+              items={PRODUCT_SORTS.map((option) => ({ value: option.id, label: option.label }))}
+              value={sort}
+              onValueChange={(value) => setSort((value as ProductSort | null) ?? "featured")}
+            >
+              <SelectTrigger
+                className={cx(
+                  "inline-flex h-8 min-w-44 items-center justify-between gap-2 rounded-lg border border-neutral-500 bg-white px-3 text-xs font-medium text-ink",
+                  focusRing,
+                )}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <ArrowUpDown className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                  <SelectValue />
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+              </SelectTrigger>
+              <SelectContent className="z-40 min-w-(--anchor-width) rounded-xl border border-neutral-200 bg-white p-1 text-xs text-ink shadow-xl outline-none">
+                {PRODUCT_SORTS.map((option) => (
+                  <SelectItem
+                    key={option.id}
+                    value={option.id}
+                    className="flex h-8 cursor-default items-center justify-between gap-3 rounded-lg px-2.5 outline-none data-highlighted:bg-neutral-100 data-selected:font-semibold"
+                  >
+                    {option.label}
+                    <SelectItemIndicator>
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    </SelectItemIndicator>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
       </div>
 
       {filtered.length === 0 ? (
