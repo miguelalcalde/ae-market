@@ -48,6 +48,14 @@ export function isLowStock(product: Product): boolean {
   return product.stock <= product.reorderPoint;
 }
 
+export type StockStatus = "in" | "low" | "out";
+
+/** In stock above the reorder point, low at or below it, out at zero (DESIGN.md §1). */
+export function stockStatus(product: Product): StockStatus {
+  if (product.stock <= 0) return "out";
+  return isLowStock(product) ? "low" : "in";
+}
+
 export function grossMarginPct(product: Product): number {
   if (product.price <= 0) return 0;
   return Math.round(((product.price - product.unitCost) / product.price) * 100);

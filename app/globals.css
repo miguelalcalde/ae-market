@@ -1,8 +1,30 @@
+@import "@ui-sdk/core/layer.css"; /* declares @layer ui-sdk; first, so our styles win */
 @import "tailwindcss";
 
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+@theme {
+  --color-ink: #0a0a0a;
+  --color-ink-muted: #525252;
+  --color-ink-subtle: #737373;
+
+  --color-nutri-a: #047857;
+  --color-nutri-b: #4d7c0f;
+  --color-nutri-c: #fbbf24;
+  --color-nutri-d: #c2410c;
+  --color-nutri-e: #be123c;
+
+  --color-stock-ok: #065f46;
+  --color-stock-ok-bg: #ecfdf5;
+  --color-stock-low: #92400e;
+  --color-stock-low-bg: #fffbeb;
+  --color-stock-out: #9f1239;
+  --color-stock-out-bg: #fff1f2;
+
+  --color-focus: #0a0a0a;
 }
 
 :root {
@@ -11,6 +33,6 @@
 
 body {
   background: #fafafa;
-  color: #111111;
+  color: var(--color-ink);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }

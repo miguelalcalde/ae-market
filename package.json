@@ -1,6 +1,6 @@
 {
   "name": "ae-market",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,9 +8,11 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts test/*.test.tsx"
   },
   "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.25",
+    "@ui-sdk/react": "0.1.0-beta.25",
     "geist": "^1.9.2",
     "lucide-react": "^1.74.0",
     "next": "^16.4.6",
@@ -19,10 +21,13 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.18",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.3.0",
     "tailwindcss": "^4.1.18",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3"
   }
 }

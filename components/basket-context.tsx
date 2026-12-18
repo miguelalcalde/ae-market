@@ -2,13 +2,33 @@
 
 import { createContext, useContext, useMemo, useState } from "react";
 import { CheckCircle2, Minus, Plus, ShoppingBasket, Trash2, X } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@ui-sdk/react/alert-dialog";
+import { Button } from "@ui-sdk/react/button";
+import {
+  Drawer,
+  DrawerBackdrop,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+} from "@ui-sdk/react/drawer";
 import { calculateBasketTotals, formatPrice, type BasketItem, type Product } from "@/lib/catalog";
+import { focusRing } from "@/lib/ui";
 
 interface BasketContextValue {
   items: BasketItem[];
   itemCount: number;
   subtotal: number;
   isOpen: boolean;
+  setOpen: (open: boolean) => void;
   openBasket: () => void;
   closeBasket: () => void;
   addItem: (barcode: string) => void;
@@ -17,6 +37,12 @@ interface BasketContextValue {
 }
 
 const BasketContext = createContext<BasketContextValue | null>(null);
+
+const primaryButton = `inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-ink px-4 text-sm font-medium text-white transition-colors hover:bg-neutral-800 ${focusRing}`;
+const secondaryButton = `inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-4 text-sm font-medium text-ink transition-colors hover:bg-neutral-50 ${focusRing}`;
+const stepperButton = `inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-300 bg-white text-ink-muted transition-colors hover:bg-neutral-100 hover:text-ink ${focusRing}`;
+const dialogContent =
+  "fixed inset-0 z-[60] m-auto flex h-fit w-[min(28rem,calc(100%-2rem))] flex-col gap-4 rounded-xl border border-neutral-200 bg-white p-6 text-sm text-ink shadow-xl";
 
 export function BasketProvider({
   products,
@@ -73,6 +99,8 @@ export function BasketProvider({
     setItems([]);
   }
 
+  const itemsLabel = `${itemCount} ${itemCount === 1 ? "item" : "items"}`;
+
   return (
     <BasketContext.Provider
       value={{
@@ -80,6 +108,7 @@ export function BasketProvider({
         itemCount,
         subtotal,
         isOpen,
+        setOpen: setIsOpen,
         openBasket: () => setIsOpen(true),
         closeBasket: () => setIsOpen(false),
         addItem,
@@ -87,118 +116,161 @@ export function BasketProvider({
         clearBasket,
       }}
     >
-      {children}
+      {/* The Drawer root renders no element, so the header's DrawerTrigger can sit anywhere below it. */}
+      <Drawer side="right" open={isOpen} onOpenChange={(open) => setIsOpen(open)}>
+        {children}
 
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/30 backdrop-blur-[1px]">
-          <div className="flex h-full w-full max-w-md flex-col border-l border-neutral-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-4">
-              <div className="flex items-center gap-2">
-                <ShoppingBasket className="h-4 w-4 text-neutral-700" />
-                <h2 className="text-sm font-semibold tracking-tight text-neutral-900">
-                  Your Basket ({itemCount})
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
-                className="rounded-md p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900"
-                aria-label="Close basket"
+        <DrawerBackdrop className="fixed inset-0 z-50 bg-black/30" />
+        <DrawerContent className="flex h-full w-full max-w-md flex-col border-l border-neutral-200 bg-white text-ink shadow-xl outline-none">
+          <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-4">
+            <div className="flex items-center gap-2">
+              <ShoppingBasket className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+              <DrawerTitle className="text-lg font-semibold tracking-tight">Basket</DrawerTitle>
+              <span className="font-mono text-xs text-ink-muted tabular-nums">({itemCount})</span>
+            </div>
+            <DrawerClose aria-label="Close basket" className={stepperButton}>
+              <X className="h-4 w-4" aria-hidden="true" />
+            </DrawerClose>
+          </div>
+          <DrawerDescription className="sr-only">
+            {itemCount === 0
+              ? "Your basket is empty."
+              : `${itemsLabel}, subtotal ${formatPrice(subtotal)}.`}
+          </DrawerDescription>
+
+          <div className="flex-1 overflow-y-auto px-5 py-4">
+            {orderPlacedId ? (
+              <div
+                role="status"
+                className="rounded-xl border border-emerald-200 bg-stock-ok-bg p-4 text-sm text-stock-ok"
               >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto px-5 py-4">
-              {orderPlacedId ? (
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-950">
-                  <div className="flex items-center gap-2 font-semibold">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                    Order {orderPlacedId} received
-                  </div>
-                  <p className="mt-1.5 text-emerald-800">
-                    Click &amp; collect demo order queued. Add persistent order storage or promo
-                    codes anytime via <span className="font-mono text-xs">#ae-factory-ae-market</span>.
-                  </p>
-                </div>
-              ) : items.length === 0 ? (
-                <div className="py-12 text-center text-sm text-neutral-500">
-                  Your basket is empty. Add items from the storefront to test checkout.
-                </div>
-              ) : (
-                <ul className="divide-y divide-neutral-100">
-                  {items.map((item) => {
-                    const product = productByBarcode.get(item.barcode);
-                    if (!product) return null;
-                    return (
-                      <li key={item.barcode} className="flex items-center gap-3 py-3.5">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50">
-                          <img
-                            src={product.imageUrl}
-                            alt={product.name}
-                            className="h-10 w-10 object-contain"
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-neutral-900">
-                            {product.name}
-                          </p>
-                          <p className="text-xs text-neutral-500">
-                            {product.brand} · {formatPrice(product.price)}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(item.barcode, -1)}
-                            className="rounded border border-neutral-200 p-1 text-neutral-600 hover:bg-neutral-100"
-                            aria-label={`Remove one ${product.name}`}
-                          >
-                            {item.quantity === 1 ? (
-                              <Trash2 className="h-3.5 w-3.5" />
-                            ) : (
-                              <Minus className="h-3.5 w-3.5" />
-                            )}
-                          </button>
-                          <span className="w-6 text-center font-mono text-xs font-medium">
-                            {item.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(item.barcode, 1)}
-                            className="rounded border border-neutral-200 p-1 text-neutral-600 hover:bg-neutral-100"
-                            aria-label={`Add one ${product.name}`}
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-
-            {items.length > 0 && (
-              <div className="border-t border-neutral-200 bg-neutral-50 px-5 py-4">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-neutral-600">Subtotal</span>
-                  <span className="font-mono text-base font-semibold text-neutral-900">
-                    {formatPrice(subtotal)}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={placeDemoOrder}
-                  className="mt-3 w-full rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800"
-                >
-                  Place demo order
-                </button>
+                <p className="flex items-center gap-2 font-semibold">
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  Order {orderPlacedId} received
+                </p>
+                <p className="mt-1.5">
+                  Click &amp; collect demo order queued. Add persistent order storage or promo codes
+                  anytime via <span className="font-mono text-xs">#ae-factory-ae-market</span>.
+                </p>
               </div>
+            ) : items.length === 0 ? (
+              <p className="py-12 text-center text-sm text-ink-muted">
+                Your basket is empty. Add items from the storefront to test checkout.
+              </p>
+            ) : (
+              <ul className="divide-y divide-neutral-200">
+                {items.map((item) => {
+                  const product = productByBarcode.get(item.barcode);
+                  if (!product) return null;
+                  return (
+                    <li key={item.barcode} className="flex items-center gap-3 py-3">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50">
+                        <img src={product.imageUrl} alt={product.name} className="h-10 w-10 object-contain" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-ink">{product.name}</p>
+                        <p className="text-xs text-ink-muted">
+                          {product.brand} ·{" "}
+                          <span className="font-mono tabular-nums">{formatPrice(product.price)}</span>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          onClick={() => updateQuantity(item.barcode, -1)}
+                          aria-label={`Remove one ${product.name}`}
+                          className={stepperButton}
+                        >
+                          {item.quantity === 1 ? (
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                        </Button>
+                        <span
+                          className="w-6 text-center font-mono text-sm font-medium tabular-nums"
+                          aria-label={`Quantity of ${product.name}: ${item.quantity}`}
+                        >
+                          {item.quantity}
+                        </span>
+                        <Button
+                          onClick={() => updateQuantity(item.barcode, 1)}
+                          aria-label={`Add one ${product.name}`}
+                          className={stepperButton}
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </div>
-        </div>
-      )}
+
+          {items.length > 0 && (
+            <div className="space-y-3 border-t border-neutral-200 bg-neutral-50 px-5 py-4">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-ink-muted">Subtotal</span>
+                <span className="font-mono text-base font-semibold tabular-nums">
+                  {formatPrice(subtotal)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-[auto_1fr] gap-2">
+                <AlertDialog>
+                  <AlertDialogTrigger className={secondaryButton}>Clear basket</AlertDialogTrigger>
+                  <AlertDialogBackdrop className="fixed inset-0 z-[60] bg-black/40" />
+                  <AlertDialogContent className={dialogContent}>
+                    <AlertDialogTitle className="text-lg font-semibold tracking-tight">
+                      Clear your basket?
+                    </AlertDialogTitle>
+                    <AlertDialogDescription className="text-ink-muted">
+                      This removes all {itemsLabel} from your basket.
+                    </AlertDialogDescription>
+                    <div className="flex justify-end gap-2">
+                      <AlertDialogClose className={secondaryButton}>Keep items</AlertDialogClose>
+                      <AlertDialogClose
+                        value="confirm"
+                        action={clearBasket}
+                        data-agent-confirm={`Removes all ${itemsLabel} from the basket`}
+                        className={primaryButton}
+                      >
+                        Remove all items
+                      </AlertDialogClose>
+                    </div>
+                  </AlertDialogContent>
+                </AlertDialog>
+
+                <AlertDialog>
+                  <AlertDialogTrigger className={primaryButton}>Place order</AlertDialogTrigger>
+                  <AlertDialogBackdrop className="fixed inset-0 z-[60] bg-black/40" />
+                  <AlertDialogContent className={dialogContent}>
+                    <AlertDialogTitle className="text-lg font-semibold tracking-tight">
+                      Place this demo order?
+                    </AlertDialogTitle>
+                    <AlertDialogDescription className="text-ink-muted">
+                      {itemsLabel} totalling{" "}
+                      <span className="font-mono tabular-nums">{formatPrice(subtotal)}</span>, for
+                      click &amp; collect.
+                    </AlertDialogDescription>
+                    <div className="flex justify-end gap-2">
+                      <AlertDialogClose className={secondaryButton}>Keep shopping</AlertDialogClose>
+                      <AlertDialogClose
+                        value="confirm"
+                        action={placeDemoOrder}
+                        data-agent-confirm={`Places an order for ${itemsLabel} totalling ${formatPrice(subtotal)}`}
+                        className={primaryButton}
+                      >
+                        Confirm order
+                      </AlertDialogClose>
+                    </div>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+            </div>
+          )}
+        </DrawerContent>
+      </Drawer>
     </BasketContext.Provider>
   );
 }

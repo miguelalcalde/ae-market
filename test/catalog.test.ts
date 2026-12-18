@@ -8,6 +8,8 @@ import {
   getProducts,
   grossMarginPct,
   isLowStock,
+  stockStatus,
+  type Product,
 } from "../lib/catalog.ts";
 
 test("catalog has unique barcodes, valid Nutri-Scores, and positive margins", () => {
@@ -57,4 +59,12 @@ test("calculateBasketTotals sums quantities and rounds currency cleanly", () => 
 
   assert.equal(totals.itemCount, 5);
   assert.equal(totals.subtotal, Math.round((spaghetti.price * 2 + water.price * 3) * 100) / 100);
+});
+
+test("stockStatus is in above the reorder point, low at or below it, out at zero", () => {
+  const base = getProducts()[0] as Product;
+  assert.equal(stockStatus({ ...base, stock: 21, reorderPoint: 20 }), "in");
+  assert.equal(stockStatus({ ...base, stock: 20, reorderPoint: 20 }), "low");
+  assert.equal(stockStatus({ ...base, stock: 1, reorderPoint: 20 }), "low");
+  assert.equal(stockStatus({ ...base, stock: 0, reorderPoint: 20 }), "out");
 });
