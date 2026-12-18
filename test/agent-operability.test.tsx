@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 import { AgentBridge } from "../components/agent-bridge.tsx";
 import { BasketProvider } from "../components/basket-context.tsx";
+import { COPIED_MS, CopyBarcodeButton } from "../components/copy-barcode-button.tsx";
 import { OpsTable } from "../components/ops-table.tsx";
 import { SiteHeader } from "../components/site-header.tsx";
 import { Storefront } from "../components/storefront.tsx";
@@ -289,5 +290,41 @@ describe("store ops is agent-operable", () => {
     ]);
     assert.equal(reset.ok, true, JSON.stringify(reset.error));
     assert.equal(rowCount(), products.length);
+  });
+});
+
+describe("product detail barcode is copyable by an agent", () => {
+  const product = products[0]!;
+  const copied: string[] = [];
+
+  before(async () => {
+    Object.defineProperty(window.navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => void copied.push(text) },
+    });
+    await mount(<CopyBarcodeButton barcode={product.barcode} name={product.name} />);
+  });
+  after(unmount);
+
+  function status() {
+    return container.querySelector('[data-testid="copy-barcode-status"]')?.textContent ?? "";
+  }
+
+  test("agent copies the barcode and sees a brief Copied confirmation", async () => {
+    const snapshot = agent().snapshot();
+    assertUniqueNames(snapshot);
+    const button = find(snapshot, `Copy ${product.name} barcode`);
+    assert.ok(button.actions.includes("press"));
+    assert.equal(status(), "");
+
+    const result = await run([{ ref: `Copy ${product.name} barcode`, action: "press" }]);
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    assert.deepEqual(copied, [product.barcode]);
+    assert.equal(status(), "Copied");
+    // The name an agent finds it by doesn't change with the confirmation.
+    find(agent().snapshot(), `Copy ${product.name} barcode`);
+
+    await settle(COPIED_MS + 50);
+    assert.equal(status(), "");
   });
 });
