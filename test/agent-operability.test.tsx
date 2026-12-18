@@ -11,6 +11,7 @@ import { OpsTable } from "../components/ops-table.tsx";
 import { SiteHeader } from "../components/site-header.tsx";
 import { Storefront } from "../components/storefront.tsx";
 import {
+  DIETARY_FILTERS,
   filterProducts,
   getAisles,
   getProducts,
@@ -107,6 +108,9 @@ describe("storefront is agent-operable", () => {
     find(snapshot, "Filter by aisle");
     find(snapshot, "Show all aisles");
     for (const aisle of aisles) find(snapshot, `Show ${aisle}`);
+    find(snapshot, "Dietary filters");
+    for (const filter of DIETARY_FILTERS) assert.equal(find(snapshot, filter.label).component, "toggle");
+    assert.ok(!labels(snapshot).includes("Reset filters"), "Reset filters shows only while a filter is on");
     for (const product of products) {
       const add = find(snapshot, `Add ${product.name} to basket`);
       assert.ok(add.actions.includes("press"), `${add.label} should be pressable`);
@@ -134,6 +138,30 @@ describe("storefront is agent-operable", () => {
     const reset = await run([{ ref: "Filter by aisle", action: "setValue", args: ["All"] }]);
     assert.equal(reset.ok, true, JSON.stringify(reset.error));
     assert.equal(shownProducts().length, products.length);
+  });
+
+  test("agent combines dietary chips with an aisle, then resets every filter", async () => {
+    const result = await run([
+      { ref: "Filter by aisle", action: "setValue", args: ["Dairy & Plant-Based"] },
+      { ref: "Dairy-free", action: "setPressed", args: [true] },
+      { ref: "Nut-free", action: "setPressed", args: [true] },
+    ]);
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    const expected = filterProducts(products, {
+      aisle: "Dairy & Plant-Based",
+      dietary: ["dairy-free", "nut-free"],
+    }).map((product) => product.name);
+    assert.deepEqual(expected, ["Barista Edition Oat Drink"]);
+    assert.deepEqual(shownProducts(), expected);
+    assert.deepEqual(find(agent().snapshot(), "Dietary filters").value, ["dairy-free", "nut-free"]);
+
+    const reset = await run([{ ref: "Reset filters", action: "press" }]);
+    assert.equal(reset.ok, true, JSON.stringify(reset.error));
+    assert.equal(shownProducts().length, products.length);
+    const snapshot = agent().snapshot();
+    assert.deepEqual(find(snapshot, "Filter by aisle").value, ["All"]);
+    assert.deepEqual(find(snapshot, "Dietary filters").value, []);
+    assert.ok(!labels(snapshot).includes("Reset filters"));
   });
 
   test("agent adds products to the basket", async () => {

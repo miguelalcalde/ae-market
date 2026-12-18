@@ -61,9 +61,42 @@ export function grossMarginPct(product: Product): number {
   return Math.round(((product.price - product.unitCost) / product.price) * 100);
 }
 
+export type DietaryFilter = "nutri-ab" | "gluten-free" | "dairy-free" | "nut-free";
+
+/** Storefront quick filters, in display order. `label` is the chip's accessible name. */
+export const DIETARY_FILTERS: ReadonlyArray<{
+  id: DietaryFilter;
+  label: string;
+  test: (product: Product) => boolean;
+}> = [
+  {
+    id: "nutri-ab",
+    label: "Nutri-Score A & B only",
+    test: (product) => product.nutriScore === "A" || product.nutriScore === "B",
+  },
+  { id: "gluten-free", label: "Gluten-free", test: (product) => !product.allergens.includes("gluten") },
+  { id: "dairy-free", label: "Dairy-free", test: (product) => !product.allergens.includes("milk") },
+  {
+    id: "nut-free",
+    label: "Nut-free",
+    test: (product) => !product.allergens.includes("nuts") && !product.allergens.includes("peanuts"),
+  },
+];
+
+/** True when the product passes every given dietary filter (all of them, not any). */
+export function matchesDietaryFilters(product: Product, filters: readonly DietaryFilter[]): boolean {
+  return filters.every((id) => DIETARY_FILTERS.find((filter) => filter.id === id)?.test(product) ?? true);
+}
+
 export function filterProducts(
   products: Product[],
-  options: { aisle?: string; query?: string; lowStockOnly?: boolean; supplier?: string },
+  options: {
+    aisle?: string;
+    query?: string;
+    lowStockOnly?: boolean;
+    supplier?: string;
+    dietary?: readonly DietaryFilter[];
+  },
 ): Product[] {
   const normalizedQuery = options.query?.trim().toLowerCase() ?? "";
 
@@ -75,6 +108,9 @@ export function filterProducts(
       return false;
     }
     if (options.lowStockOnly && !isLowStock(product)) {
+      return false;
+    }
+    if (options.dietary?.length && !matchesDietaryFilters(product, options.dietary)) {
       return false;
     }
     if (normalizedQuery) {
