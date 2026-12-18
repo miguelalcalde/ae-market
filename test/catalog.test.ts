@@ -5,6 +5,9 @@ import {
   WEEKLY_SPECIAL,
   calculateBasketTotals,
   discountAmount,
+  draftReorderPO,
+  formatPrice,
+  formatReorderPO,
   filterProducts,
   getAisles,
   getProductByBarcode,
@@ -16,6 +19,7 @@ import {
   sortInventory,
   sortProducts,
   stockStatus,
+  suggestedReorderQty,
   type Product,
 } from "../lib/catalog.ts";
 
@@ -214,4 +218,50 @@ test("sortInventory sorts by stock, retail price and gross margin in both direct
     assert.deepEqual(desc, [...desc].sort((a, b) => b - a), `${key} descending`);
   }
   assert.equal(products[0], getProducts()[0], "leaves the input alone");
+});
+
+test("suggestedReorderQty refills to twice the reorder point, and never less than one reorder point", () => {
+  const base = getProducts()[0] as Product;
+  assert.equal(suggestedReorderQty({ ...base, stock: 9, reorderPoint: 15 }), 21);
+  assert.equal(suggestedReorderQty({ ...base, stock: 0, reorderPoint: 15 }), 30);
+  assert.equal(suggestedReorderQty({ ...base, stock: 15, reorderPoint: 15 }), 15);
+  // Above twice the reorder point the formula would go negative; the floor keeps one reorder point.
+  assert.equal(suggestedReorderQty({ ...base, stock: 40, reorderPoint: 15 }), 15);
+});
+
+test("draftReorderPO groups low-stock SKUs by supplier with quantities and estimated cost", () => {
+  const base = getProducts()[0] as Product;
+  const sku = (barcode: string, supplier: string, stock: number, reorderPoint: number, unitCost: number) =>
+    ({ ...base, barcode, name: `SKU ${barcode}`, supplier, stock, reorderPoint, unitCost }) as Product;
+  const po = draftReorderPO([
+    sku("1", "Acme", 9, 15, 2.15), // 21 × 2.15 = 45.15
+    sku("2", "Beta", 50, 10, 1), // healthy: left out
+    sku("3", "Beta", 0, 10, 0.95), // 20 × 0.95 = 19.00
+    sku("4", "Acme", 7, 16, 1.65), // 25 × 1.65 = 41.25
+  ]);
+  assert.deepEqual(
+    po.groups.map((group) => [group.supplier, group.lines.map((line) => [line.barcode, line.qty, line.cost]), group.total]),
+    [
+      ["Acme", [["1", 21, 45.15], ["4", 25, 41.25]], 86.4],
+      ["Beta", [["3", 20, 19]], 19],
+    ],
+  );
+  assert.equal(po.units, 66);
+  assert.equal(po.total, 105.4);
+
+  const text = formatReorderPO(po);
+  assert.match(text, /^Reorder PO/);
+  assert.ok(text.includes("Supplier: Acme"));
+  assert.ok(text.includes(`- SKU 1 (${base.brand}, EAN 1): 21 × ${formatPrice(2.15)} = ${formatPrice(45.15)}`));
+  assert.ok(text.includes(`Subtotal: ${formatPrice(86.4)}`));
+  assert.ok(text.endsWith(`Estimated total: ${formatPrice(105.4)} (66 units)`));
+});
+
+test("draftReorderPO covers every low-stock SKU in the catalog and nothing else", () => {
+  const products = getProducts();
+  const po = draftReorderPO(products);
+  const barcodes = po.groups.flatMap((group) => group.lines.map((line) => line.barcode)).sort();
+  assert.deepEqual(barcodes, products.filter(isLowStock).map((product) => product.barcode).sort());
+  assert.ok(po.groups.every((group) => group.lines.length > 0));
+  assert.equal(formatReorderPO(draftReorderPO([])), "Reorder PO\n\nNo low-stock SKUs to reorder.");
 });

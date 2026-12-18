@@ -229,6 +229,89 @@ export function calculateBasketTotals(
   return { itemCount, subtotal, savings, total: roundCents(subtotal - savings) };
 }
 
+/**
+ * How many units to order for a low-stock SKU: enough to get back to twice the reorder point,
+ * and never less than one reorder point's worth.
+ */
+export function suggestedReorderQty(product: Product): number {
+  return Math.max(product.reorderPoint * 2 - product.stock, product.reorderPoint);
+}
+
+export interface ReorderLine {
+  barcode: string;
+  name: string;
+  brand: string;
+  stock: number;
+  reorderPoint: number;
+  unitCost: number;
+  qty: number;
+  /** unitCost × qty, rounded to the cent. */
+  cost: number;
+}
+
+export interface ReorderGroup {
+  supplier: string;
+  lines: ReorderLine[];
+  /** Sum of the lines' cost. */
+  total: number;
+}
+
+export interface ReorderPO {
+  groups: ReorderGroup[];
+  /** Units across every supplier. */
+  units: number;
+  /** Estimated cost across every supplier. */
+  total: number;
+}
+
+/**
+ * Drafts a reorder PO for the low-stock SKUs in `products`, grouped by supplier in the
+ * order suppliers first appear, with each SKU's suggested quantity and estimated cost.
+ */
+export function draftReorderPO(products: readonly Product[]): ReorderPO {
+  const bySupplier = new Map<string, ReorderGroup>();
+  for (const product of products) {
+    if (!isLowStock(product)) continue;
+    const qty = suggestedReorderQty(product);
+    const line: ReorderLine = {
+      barcode: product.barcode,
+      name: product.name,
+      brand: product.brand,
+      stock: product.stock,
+      reorderPoint: product.reorderPoint,
+      unitCost: product.unitCost,
+      qty,
+      cost: roundCents(product.unitCost * qty),
+    };
+    const group = bySupplier.get(product.supplier) ?? { supplier: product.supplier, lines: [], total: 0 };
+    group.lines.push(line);
+    group.total = roundCents(group.total + line.cost);
+    bySupplier.set(product.supplier, group);
+  }
+  const groups = Array.from(bySupplier.values());
+  return {
+    groups,
+    units: groups.reduce((sum, group) => sum + group.lines.reduce((n, line) => n + line.qty, 0), 0),
+    total: roundCents(groups.reduce((sum, group) => sum + group.total, 0)),
+  };
+}
+
+/** The PO as plain text, one section per supplier, for pasting into an email to suppliers. */
+export function formatReorderPO(po: ReorderPO): string {
+  if (po.groups.length === 0) return "Reorder PO\n\nNo low-stock SKUs to reorder.";
+  const sections = po.groups.map((group) =>
+    [
+      `Supplier: ${group.supplier}`,
+      ...group.lines.map(
+        (line) =>
+          `- ${line.name} (${line.brand}, EAN ${line.barcode}): ${line.qty} × ${formatPrice(line.unitCost)} = ${formatPrice(line.cost)}`,
+      ),
+      `Subtotal: ${formatPrice(group.total)}`,
+    ].join("\n"),
+  );
+  return ["Reorder PO", ...sections, `Estimated total: ${formatPrice(po.total)} (${po.units} units)`].join("\n\n");
+}
+
 export function formatPrice(amount: number): string {
   return new Intl.NumberFormat("en-IE", {
     style: "currency",

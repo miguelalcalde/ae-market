@@ -9,14 +9,17 @@ import { AgentBridge } from "../components/agent-bridge.tsx";
 import { BasketProvider } from "../components/basket-context.tsx";
 import { COPIED_MS, CopyBarcodeButton } from "../components/copy-barcode-button.tsx";
 import { OpsTable } from "../components/ops-table.tsx";
+import { PO_COPIED_MS } from "../components/reorder-po-dialog.tsx";
 import { SiteHeader } from "../components/site-header.tsx";
 import { Storefront } from "../components/storefront.tsx";
 import {
   DIETARY_FILTERS,
   WEEKLY_SPECIAL,
   calculateBasketTotals,
+  draftReorderPO,
   filterProducts,
   formatPrice,
+  formatReorderPO,
   getAisles,
   getProducts,
   getSuppliers,
@@ -412,6 +415,58 @@ describe("store ops is agent-operable", () => {
     ]);
     assert.equal(reset.ok, true, JSON.stringify(reset.error));
     assert.equal(rowCount(), products.length);
+  });
+
+  test("every SKU row has a stock meter against its reorder point", () => {
+    for (const product of products) {
+      const meter = container.querySelector(`[role="meter"][aria-label="${product.name} stock level"]`);
+      assert.ok(meter, `${product.name} should have a stock meter`);
+      assert.equal(meter.getAttribute("aria-valuenow"), String(Math.min(product.stock, product.reorderPoint * 2)));
+      assert.equal(meter.getAttribute("aria-valuemax"), String(product.reorderPoint * 2));
+      assert.match(
+        meter.getAttribute("aria-valuetext") ?? "",
+        new RegExp(`^${product.stock} on shelf, reorder point ${product.reorderPoint}`),
+      );
+    }
+  });
+
+  test("agent drafts a reorder PO grouped by supplier and copies it", async () => {
+    const copied: string[] = [];
+    Object.defineProperty(window.navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => void copied.push(text) },
+    });
+    const po = draftReorderPO(products);
+    assert.ok(po.groups.length > 1, "the catalog has low stock at more than one supplier");
+
+    const opened = await run([{ ref: "Draft reorder PO", action: "press" }]);
+    assert.equal(opened.ok, true, JSON.stringify(opened.error));
+    const snapshot = agent().snapshot();
+    assertUniqueNames(snapshot);
+    const dialog = find(snapshot, "Reorder PO");
+    assert.equal(dialog.component, "dialog");
+    assert.equal(dialog.open, true);
+    find(snapshot, "Copy PO text");
+    assert.deepEqual(dialog.buttons, ["Close reorder PO", "Copy PO text"]);
+
+    const sections = Array.from(document.querySelectorAll('[role="dialog"] section h3')).map(
+      (heading) => heading.textContent,
+    );
+    assert.deepEqual(sections, po.groups.map((group) => group.supplier));
+    assert.equal(document.querySelector('[data-testid="reorder-po-total"]')?.textContent, formatPrice(po.total));
+
+    const copy = await run([{ ref: "Copy PO text", action: "press" }]);
+    assert.equal(copy.ok, true, JSON.stringify(copy.error));
+    assert.deepEqual(copied, [formatReorderPO(po)]);
+    const status = () => document.querySelector('[data-testid="reorder-po-copy-status"]')?.textContent;
+    assert.equal(status(), "Copied");
+    await settle(PO_COPIED_MS + 50);
+    assert.equal(status(), "");
+
+    const closed = await run([{ ref: "Close reorder PO", action: "press" }]);
+    assert.equal(closed.ok, true, JSON.stringify(closed.error));
+    assert.equal(document.querySelector('[role="dialog"]'), null);
+    find(agent().snapshot(), "Draft reorder PO");
   });
 });
 

@@ -14,7 +14,9 @@ import {
   SelectValue,
 } from "@ui-sdk/react/select";
 import { Toggle } from "@ui-sdk/react/toggle";
+import { ReorderPODialog } from "@/components/reorder-po-dialog";
 import { StockBadge } from "@/components/stock-badge";
+import { StockMeter } from "@/components/stock-meter";
 import {
   filterProducts,
   formatPrice,
@@ -212,6 +214,8 @@ export function OpsTable({
           </Select>
         </Field>
 
+        <ReorderPODialog products={products} />
+
         <p aria-live="polite" className="ml-auto font-mono text-xs text-ink-muted tabular-nums">
           Showing {filtered.length} of {products.length} SKUs
         </p>
@@ -254,6 +258,7 @@ export function OpsTable({
                       {product.stock}
                     </span>
                     <span className="text-ink-subtle"> / {product.reorderPoint}</span>
+                    <StockMeter product={product} />
                   </td>
                   <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-ink-muted">
                     {formatPrice(product.unitCost)}
