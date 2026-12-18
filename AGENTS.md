@@ -11,7 +11,7 @@ Read [`DESIGN.md`](./DESIGN.md) before any change to what people see. It sets th
 ```bash
 pnpm install
 pnpm typecheck   # tsc --noEmit
-pnpm test        # node --test test/*.test.ts (runs with Node's native type stripping)
+pnpm test        # tsx --test: catalog unit tests + the jsdom agent-operability test
 pnpm build       # next build
 ```
 
@@ -20,8 +20,10 @@ Always run `pnpm typecheck`, `pnpm test`, and `pnpm build` before opening or upd
 ## Structure
 
 - `data/products.json` — Curated supermarket catalog seeded with real Open Food Facts barcodes, Nutri-Score grades, allergens, ingredients, images, suppliers, unit costs, retail prices, and stock counts.
-- `lib/catalog.ts` — Pure TypeScript domain helpers (filtering, low-stock checks, margin math, basket totals). Keep business logic here so it stays easy to unit test in `test/catalog.test.ts`.
-- `components/` — Client UI components (`basket-context.tsx`, `site-header.tsx`, `storefront.tsx`, `product-actions.tsx`, `ops-table.tsx`).
+- `lib/catalog.ts` — Pure TypeScript domain helpers (filtering, low-stock checks, stock status, margin math, basket totals). Keep business logic here so it stays easy to unit test in `test/catalog.test.ts`.
+- `lib/ui.ts` — Shared class helpers (`focusRing`, `cx`).
+- `components/` — Client UI components built from `@ui-sdk/react` parts (`basket-context.tsx` with the basket `Drawer`, `site-header.tsx`, `storefront.tsx`, `product-actions.tsx`, `ops-table.tsx`, `stock-badge.tsx`, `nutriscore-badge.tsx`) and `agent-bridge.tsx`, the one `createAgent` + WebMCP bridge mounted in `app/layout.tsx` (also exposed as `window.agent` for the dev console).
+- `test/agent-operability.test.tsx` — Renders the storefront and ops in jsdom (`test/dom.ts`) and drives them only through `agent.snapshot()` / `agent.act()`: search, aisle filter, add to basket, a confirmed order, low-stock and supplier filters. A new control or flow should get a step here.
 - `app/` — Next.js App Router pages (`/`, `/products/[barcode]`, `/ops`) and JSON API (`/api/products`).
 
 ## Conventions

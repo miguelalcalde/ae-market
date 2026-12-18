@@ -2,15 +2,18 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Plus, Search } from "lucide-react";
+import { Check, Plus, Search } from "lucide-react";
+import { Button } from "@ui-sdk/react/button";
+import { Field, FieldLabel } from "@ui-sdk/react/field";
+import { Input } from "@ui-sdk/react/input";
+import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
 import { useBasket } from "@/components/basket-context";
 import { NutriScoreBadge } from "@/components/nutriscore-badge";
-import {
-  filterProducts,
-  formatPrice,
-  isLowStock,
-  type Product,
-} from "@/lib/catalog";
+import { StockBadge } from "@/components/stock-badge";
+import { filterProducts, formatPrice, stockStatus, type Product } from "@/lib/catalog";
+import { cx, focusRing } from "@/lib/ui";
+
+const ALL = "All";
 
 export function Storefront({
   products,
@@ -19,7 +22,7 @@ export function Storefront({
   products: Product[];
   aisles: string[];
 }) {
-  const [selectedAisle, setSelectedAisle] = useState("All");
+  const [selectedAisle, setSelectedAisle] = useState(ALL);
   const [query, setQuery] = useState("");
   const { addItem } = useBasket();
 
@@ -32,123 +35,142 @@ export function Storefront({
     <div className="space-y-6">
       <section className="flex flex-col gap-4 border-b border-neutral-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">
+          <p className="font-mono text-xs uppercase tracking-wider text-ink-muted">
             Online Grocery &amp; Store Catalog
           </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">
             Fresh essentials, stocked from real suppliers
           </h1>
-          <p className="mt-1 text-sm text-neutral-600">
+          <p className="mt-1 text-sm text-ink-muted">
             Seeded with Open Food Facts barcodes, nutrition scores, and live store inventory.
           </p>
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search products, brands, barcodes…"
-            className="w-full rounded-lg border border-neutral-200 bg-white py-2 pr-3 pl-9 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-400 focus:outline-none"
-          />
-        </div>
+        <Field className="w-full sm:w-72">
+          <FieldLabel className="sr-only">Search products</FieldLabel>
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-subtle"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              value={query}
+              onValueChange={(value) => setQuery(value)}
+              placeholder="Search products, brands, barcodes…"
+              className={cx(
+                "h-10 w-full rounded-lg border border-neutral-500 bg-white pr-3 pl-9 text-sm text-ink placeholder:text-ink-subtle",
+                focusRing,
+              )}
+            />
+          </div>
+        </Field>
       </section>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {["All", ...aisles].map((aisle) => {
-          const active = selectedAisle === aisle;
-          return (
-            <button
+      <div className="flex flex-wrap items-center gap-3">
+        <ToggleGroup
+          aria-label="Filter by aisle"
+          value={[selectedAisle]}
+          deselectable={false}
+          onValueChange={(value) => setSelectedAisle(value[0] ?? ALL)}
+          className="flex flex-wrap items-center gap-2"
+        >
+          {[ALL, ...aisles].map((aisle) => (
+            <Toggle
               key={aisle}
-              type="button"
-              onClick={() => setSelectedAisle(aisle)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                active
-                  ? "bg-neutral-900 text-white"
-                  : "border border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300 hover:bg-neutral-50"
-              }`}
+              value={aisle}
+              aria-label={aisle === ALL ? "Show all aisles" : `Show ${aisle}`}
+              className={cx(
+                "group inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors",
+                "border-neutral-300 bg-white text-ink-muted hover:bg-neutral-50 hover:text-ink",
+                "data-pressed:border-ink data-pressed:bg-ink data-pressed:text-white",
+                focusRing,
+              )}
             >
-              {aisle}
-            </button>
-          );
-        })}
-        <span className="ml-auto font-mono text-xs text-neutral-500">
-          {filtered.length} {filtered.length === 1 ? "item" : "items"}
-        </span>
+              <Check className="hidden h-3.5 w-3.5 group-data-pressed:block" aria-hidden="true" />
+              {aisle === ALL ? "All aisles" : aisle}
+            </Toggle>
+          ))}
+        </ToggleGroup>
+        <p aria-live="polite" className="ml-auto font-mono text-xs text-ink-muted tabular-nums">
+          {filtered.length} {filtered.length === 1 ? "product" : "products"}
+        </p>
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-neutral-300 bg-white py-14 text-center text-sm text-neutral-500">
-          No products match &ldquo;{query}&rdquo;.
+        <div className="rounded-xl border border-dashed border-neutral-300 bg-white py-12 text-center text-sm text-ink-muted">
+          No products match &ldquo;{query}&rdquo;
+          {selectedAisle !== ALL ? ` in ${selectedAisle}` : ""}.
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((product) => {
-            const low = isLowStock(product);
+            const out = stockStatus(product) === "out";
             return (
-              <article
-                key={product.barcode}
-                className="flex flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white transition hover:border-neutral-300"
-              >
-                <Link
-                  href={`/products/${product.barcode}`}
-                  className="flex h-44 items-center justify-center bg-neutral-50/80 p-4"
-                >
-                  <img
-                    src={product.imageUrl}
-                    alt={product.name}
-                    className="max-h-36 max-w-full object-contain transition hover:scale-[1.03]"
-                    loading="lazy"
-                  />
-                </Link>
-
-                <div className="flex flex-1 flex-col p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-neutral-500">
-                      {product.brand} · {product.quantity}
-                    </span>
-                    <NutriScoreBadge score={product.nutriScore} />
-                  </div>
-
+              <li key={product.barcode}>
+                <article className="flex h-full flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white transition-colors hover:border-neutral-300">
                   <Link
                     href={`/products/${product.barcode}`}
-                    className="mt-1.5 text-sm font-semibold text-neutral-950 hover:underline"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className="flex h-44 items-center justify-center bg-neutral-50 p-4"
                   >
-                    {product.name}
+                    <img
+                      src={product.imageUrl}
+                      alt={product.name}
+                      className="max-h-36 max-w-full object-contain motion-safe:transition-transform motion-safe:hover:scale-[1.03]"
+                      loading="lazy"
+                    />
                   </Link>
 
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-500">
-                    <span className="rounded bg-neutral-100 px-1.5 py-0.5">{product.aisle}</span>
-                    {low ? (
-                      <span className="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800">
-                        Only {product.stock} left
+                  <div className="flex flex-1 flex-col p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-ink-muted">
+                        {product.brand} · {product.quantity}
                       </span>
-                    ) : (
-                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-medium text-emerald-700">
-                        In stock ({product.stock})
-                      </span>
-                    )}
-                  </div>
+                      <NutriScoreBadge score={product.nutriScore} />
+                    </div>
 
-                  <div className="mt-auto flex items-center justify-between pt-4">
-                    <span className="font-mono text-base font-semibold text-neutral-950">
-                      {formatPrice(product.price)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => addItem(product.barcode)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-800"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add
-                    </button>
+                    <h2 className="mt-1.5 text-sm font-semibold text-ink">
+                      <Link
+                        href={`/products/${product.barcode}`}
+                        className={cx("rounded hover:underline", focusRing)}
+                      >
+                        {product.name}
+                      </Link>
+                    </h2>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-ink-muted">
+                        {product.aisle}
+                      </span>
+                      <StockBadge product={product} />
+                    </div>
+
+                    <div className="mt-auto flex items-center justify-between pt-4">
+                      <span className="font-mono text-base font-semibold text-ink tabular-nums">
+                        {formatPrice(product.price)}
+                      </span>
+                      <Button
+                        onClick={() => addItem(product.barcode)}
+                        disabled={out}
+                        aria-label={`Add ${product.name} to basket`}
+                        className={cx(
+                          "inline-flex h-8 items-center gap-1 rounded-lg bg-ink px-3 text-xs font-medium text-white transition-colors hover:bg-neutral-800",
+                          "data-disabled:cursor-not-allowed data-disabled:bg-neutral-200 data-disabled:text-ink-muted",
+                          focusRing,
+                        )}
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        Add
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              </article>
+                </article>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
     </div>
   );

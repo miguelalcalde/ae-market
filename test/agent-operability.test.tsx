@@ -1,0 +1,219 @@
+// Proves an agent can run the storefront and store ops through ui-sdk's bridge alone:
+// agent.snapshot() to read the page, agent.act() to search, filter, add to basket and
+// place an order (which waits for the person through data-agent-confirm).
+import { window } from "./dom.ts";
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { createRoot, type Root } from "react-dom/client";
+import { AgentBridge } from "../components/agent-bridge.tsx";
+import { BasketProvider } from "../components/basket-context.tsx";
+import { OpsTable } from "../components/ops-table.tsx";
+import { SiteHeader } from "../components/site-header.tsx";
+import { Storefront } from "../components/storefront.tsx";
+import {
+  filterProducts,
+  getAisles,
+  getProducts,
+  getSuppliers,
+  isLowStock,
+} from "../lib/catalog.ts";
+
+type Agent = NonNullable<typeof window.agent>;
+type Snapshot = ReturnType<Agent["snapshot"]>;
+
+const products = getProducts();
+const aisles = getAisles(products);
+const suppliers = getSuppliers(products);
+
+let confirmAnswer = false;
+const confirmations: string[] = [];
+window.confirm = (message?: string) => {
+  confirmations.push(String(message));
+  return confirmAnswer;
+};
+
+let container: HTMLDivElement;
+let root: Root;
+
+async function mount(page: React.ReactNode) {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  root.render(
+    <BasketProvider products={products}>
+      <AgentBridge />
+      <SiteHeader />
+      <main id="main">{page}</main>
+    </BasketProvider>,
+  );
+  for (let tries = 0; !window.agent && tries < 100; tries++) await settle();
+  await settle();
+}
+
+/** Lets React commit and effects run. */
+function settle(ms = 20) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function unmount() {
+  root.unmount();
+  await settle();
+  container.remove();
+}
+
+function agent(): Agent {
+  assert.ok(window.agent, "AgentBridge should expose the bridge as window.agent");
+  return window.agent;
+}
+
+async function run(steps: Array<{ ref: string; action: string; args?: unknown[] }>) {
+  const result = await agent().act({ steps });
+  await settle();
+  return result;
+}
+
+function labels(snapshot: Snapshot): string[] {
+  return snapshot.flatMap((entry) => (entry.label ? [entry.label] : []));
+}
+
+function find(snapshot: Snapshot, label: string) {
+  const entry = snapshot.find((item) => item.label === label);
+  assert.ok(entry, `snapshot has no control named "${label}"; it has: ${labels(snapshot).join(", ")}`);
+  return entry;
+}
+
+/** Product names on the storefront grid, in order. */
+function shownProducts(): string[] {
+  return Array.from(container.querySelectorAll("main article h2")).map(
+    (node) => node.textContent?.trim() ?? "",
+  );
+}
+
+function assertUniqueNames(snapshot: Snapshot) {
+  const names = labels(snapshot);
+  const dupes = names.filter((name, index) => names.indexOf(name) !== index);
+  assert.deepEqual(dupes, [], `control names must be unique on the page: ${dupes.join(", ")}`);
+}
+
+describe("storefront is agent-operable", () => {
+  before(() => mount(<Storefront products={products} aisles={aisles} />));
+  after(unmount);
+
+  test("snapshot lists every control with a unique, specific name", () => {
+    const snapshot = agent().snapshot();
+    assertUniqueNames(snapshot);
+
+    assert.equal(find(snapshot, "Search products").component, "input");
+    find(snapshot, "Filter by aisle");
+    find(snapshot, "Show all aisles");
+    for (const aisle of aisles) find(snapshot, `Show ${aisle}`);
+    for (const product of products) {
+      const add = find(snapshot, `Add ${product.name} to basket`);
+      assert.ok(add.actions.includes("press"), `${add.label} should be pressable`);
+    }
+    find(snapshot, "Open basket, 0 items");
+  });
+
+  test("agent searches the catalog", async () => {
+    const result = await run([{ ref: "Search products", action: "setValue", args: ["oatly"] }]);
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    assert.deepEqual(shownProducts(), ["Barista Edition Oat Drink"]);
+
+    const cleared = await run([{ ref: "Search products", action: "setValue", args: [""] }]);
+    assert.equal(cleared.ok, true, JSON.stringify(cleared.error));
+    assert.equal(shownProducts().length, products.length);
+  });
+
+  test("agent filters by aisle", async () => {
+    const result = await run([{ ref: "Filter by aisle", action: "setValue", args: ["Pantry"] }]);
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    const pantry = filterProducts(products, { aisle: "Pantry" }).map((product) => product.name);
+    assert.deepEqual(shownProducts(), pantry);
+    assert.deepEqual(find(agent().snapshot(), "Filter by aisle").value, ["Pantry"]);
+
+    const reset = await run([{ ref: "Filter by aisle", action: "setValue", args: ["All"] }]);
+    assert.equal(reset.ok, true, JSON.stringify(reset.error));
+    assert.equal(shownProducts().length, products.length);
+  });
+
+  test("agent adds products to the basket", async () => {
+    const result = await run([
+      { ref: "Add Spaghetti Nº5 to basket", action: "press" },
+      { ref: "Add Spaghetti Nº5 to basket", action: "press" },
+      { ref: "Add Coca-Cola Zero Sugar to basket", action: "press" },
+    ]);
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    find(agent().snapshot(), "Open basket, 3 items");
+  });
+
+  test("placing an order waits for the person (data-agent-confirm)", async () => {
+    const opened = await run([
+      { ref: "Open basket", action: "press" },
+      { ref: "Place order", action: "press" },
+    ]);
+    assert.equal(opened.ok, true, JSON.stringify(opened.error));
+
+    const dialog = find(agent().snapshot(), "Place this demo order?");
+    assert.equal(dialog.component, "alert-dialog");
+    assert.equal(dialog.open, true);
+    assert.deepEqual(dialog.buttons, ["Keep shopping", "Confirm order"]);
+
+    confirmAnswer = false;
+    const refused = await run([{ ref: "Confirm order", action: "press" }]);
+    assert.equal(refused.ok, false, "a refused confirmation must stop the step");
+    assert.equal(confirmations.length, 1);
+    assert.match(confirmations[0]!, /^Places an order for 3 items/);
+    assert.equal(container.ownerDocument.body.textContent?.includes("received"), false);
+
+    confirmAnswer = true;
+    const placed = await run([{ ref: "Confirm order", action: "press" }]);
+    assert.equal(placed.ok, true, JSON.stringify(placed.error));
+    assert.match(document.body.textContent ?? "", /Order ORD-\d{5} received/);
+    assert.ok(find(agent().snapshot(), "Basket").text?.includes("Your basket is empty."));
+
+    const closed = await run([{ ref: "Close basket", action: "press" }]);
+    assert.equal(closed.ok, true, JSON.stringify(closed.error));
+    find(agent().snapshot(), "Open basket, 0 items");
+  });
+});
+
+describe("store ops is agent-operable", () => {
+  before(() => mount(<OpsTable products={products} suppliers={suppliers} />));
+  after(unmount);
+
+  function rowCount() {
+    return container.querySelectorAll("main tbody tr").length;
+  }
+
+  test("snapshot names the low-stock toggle and supplier select", () => {
+    const snapshot = agent().snapshot();
+    assertUniqueNames(snapshot);
+    assert.equal(find(snapshot, "Show low stock only").component, "toggle");
+    assert.equal(find(snapshot, "Filter by supplier").component, "select");
+  });
+
+  test("agent filters to low-stock SKUs", async () => {
+    const lowStock = products.filter(isLowStock).length;
+    assert.ok(lowStock > 0 && lowStock < products.length);
+
+    const result = await run([{ ref: "Show low stock only", action: "setPressed", args: [true] }]);
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    assert.equal(rowCount(), lowStock);
+    assert.match(container.textContent ?? "", new RegExp(`Showing ${lowStock} of ${products.length} SKUs`));
+  });
+
+  test("agent narrows low-stock SKUs to one supplier", async () => {
+    const supplier = "Nordic & Alpine Dairy Co.";
+    const result = await run([{ ref: "Filter by supplier", action: "setValue", args: [supplier] }]);
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    const expected = filterProducts(products, { lowStockOnly: true, supplier }).length;
+    assert.equal(rowCount(), expected);
+
+    const reset = await run([
+      { ref: "Show low stock only", action: "setPressed", args: [false] },
+      { ref: "Filter by supplier", action: "setValue", args: ["All"] },
+    ]);
+    assert.equal(reset.ok, true, JSON.stringify(reset.error));
+    assert.equal(rowCount(), products.length);
+  });
+});
