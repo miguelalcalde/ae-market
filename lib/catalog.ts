@@ -123,6 +123,50 @@ export function filterProducts(
   });
 }
 
+export type ProductSort = "featured" | "price-asc" | "price-desc" | "nutri-score";
+
+/** Storefront sort options, in display order. */
+export const PRODUCT_SORTS: ReadonlyArray<{ id: ProductSort; label: string }> = [
+  { id: "featured", label: "Featured" },
+  { id: "price-asc", label: "Price: Low to High" },
+  { id: "price-desc", label: "Price: High to Low" },
+  { id: "nutri-score", label: "Best Nutri-Score" },
+];
+
+/**
+ * Sorts a copy of `products` for the storefront. "featured" keeps catalog order, and ties
+ * in the other sorts keep it too (Array.prototype.sort is stable).
+ */
+export function sortProducts(products: readonly Product[], sort: ProductSort): Product[] {
+  const sorted = [...products];
+  switch (sort) {
+    case "price-asc":
+      return sorted.sort((a, b) => a.price - b.price);
+    case "price-desc":
+      return sorted.sort((a, b) => b.price - a.price);
+    case "nutri-score":
+      // "A" < "B" < … < "E", so the healthiest come first.
+      return sorted.sort((a, b) => a.nutriScore.localeCompare(b.nutriScore));
+    default:
+      return sorted;
+  }
+}
+
+export type InventorySortKey = "stock" | "price" | "margin";
+export type SortDirection = "asc" | "desc";
+
+/** Sorts a copy of `products` for the ops table by stock, retail price or gross margin. */
+export function sortInventory(
+  products: readonly Product[],
+  key: InventorySortKey,
+  direction: SortDirection,
+): Product[] {
+  const value = (product: Product) =>
+    key === "stock" ? product.stock : key === "price" ? product.price : grossMarginPct(product);
+  const sign = direction === "asc" ? 1 : -1;
+  return [...products].sort((a, b) => sign * (value(a) - value(b)));
+}
+
 export function calculateBasketTotals(items: BasketItem[], products: Product[] = catalog): {
   itemCount: number;
   subtotal: number;

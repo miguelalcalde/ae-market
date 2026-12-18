@@ -10,6 +10,8 @@ import {
   grossMarginPct,
   isLowStock,
   matchesDietaryFilters,
+  sortInventory,
+  sortProducts,
   stockStatus,
   type Product,
 } from "../lib/catalog.ts";
@@ -126,4 +128,38 @@ test("dietary filters combine with each other (all must match) and with aisle + 
 
   // No dietary filters is the same as not passing the option.
   assert.deepEqual(filterProducts(products, { dietary: [] }), products);
+});
+
+test("sortProducts orders by price either way and by Nutri-Score, keeping catalog order for ties", () => {
+  const products = getProducts();
+  assert.deepEqual(sortProducts(products, "featured"), products);
+  assert.notEqual(sortProducts(products, "featured"), products, "returns a copy");
+
+  const asc = sortProducts(products, "price-asc").map((product) => product.price);
+  assert.deepEqual(asc, [...asc].sort((a, b) => a - b));
+  const desc = sortProducts(products, "price-desc").map((product) => product.price);
+  assert.deepEqual(desc, [...desc].sort((a, b) => b - a));
+
+  const byScore = sortProducts(products, "nutri-score");
+  assert.deepEqual(
+    byScore.map((product) => product.nutriScore),
+    products.map((product) => product.nutriScore).sort(),
+  );
+  const aGrades = products.filter((product) => product.nutriScore === "A");
+  assert.deepEqual(byScore.slice(0, aGrades.length), aGrades, "ties keep catalog order");
+});
+
+test("sortInventory sorts by stock, retail price and gross margin in both directions", () => {
+  const products = getProducts();
+  for (const [key, value] of [
+    ["stock", (product: Product) => product.stock],
+    ["price", (product: Product) => product.price],
+    ["margin", grossMarginPct],
+  ] as const) {
+    const asc = sortInventory(products, key, "asc").map(value);
+    assert.deepEqual(asc, [...asc].sort((a, b) => a - b), `${key} ascending`);
+    const desc = sortInventory(products, key, "desc").map(value);
+    assert.deepEqual(desc, [...desc].sort((a, b) => b - a), `${key} descending`);
+  }
+  assert.equal(products[0], getProducts()[0], "leaves the input alone");
 });

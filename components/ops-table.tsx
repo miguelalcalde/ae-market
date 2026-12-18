@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Check, ChevronDown } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown } from "lucide-react";
+import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import {
   Select,
@@ -19,11 +20,61 @@ import {
   formatPrice,
   grossMarginPct,
   isLowStock,
+  sortInventory,
+  type InventorySortKey,
   type Product,
+  type SortDirection,
 } from "@/lib/catalog";
 import { cx, focusRing } from "@/lib/ui";
 
 const ALL = "All";
+
+type InventorySort = { key: InventorySortKey; direction: SortDirection } | null;
+
+/**
+ * A sortable column header: the first press sorts ascending, the next flips it. The
+ * button's name stays "Sort by <column>" so agents can find it; the order is on the
+ * header's aria-sort and in the arrow beside the label.
+ */
+function SortableHeader({
+  label,
+  name,
+  column,
+  sort,
+  onSort,
+}: {
+  label: string;
+  name: string;
+  column: InventorySortKey;
+  sort: InventorySort;
+  onSort: (column: InventorySortKey) => void;
+}) {
+  const direction = sort?.key === column ? sort.direction : null;
+  const Icon = direction === "asc" ? ArrowUp : direction === "desc" ? ArrowDown : ArrowUpDown;
+  return (
+    <th
+      scope="col"
+      aria-sort={direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none"}
+      className="px-4 py-2 text-right"
+    >
+      <Button
+        aria-label={`Sort by ${name}`}
+        onClick={() => onSort(column)}
+        className={cx(
+          "-mr-1.5 inline-flex h-8 items-center gap-1 rounded-md px-1.5 font-medium uppercase tracking-wider hover:bg-neutral-100 hover:text-ink",
+          direction ? "text-ink" : "text-ink-muted",
+          focusRing,
+        )}
+      >
+        {label}
+        <Icon
+          className={cx("h-3.5 w-3.5", direction ? "text-ink" : "text-ink-subtle")}
+          aria-hidden="true"
+        />
+      </Button>
+    </th>
+  );
+}
 
 export function OpsTable({
   products,
@@ -34,11 +85,20 @@ export function OpsTable({
 }) {
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [supplier, setSupplier] = useState(ALL);
+  const [sort, setSort] = useState<InventorySort>(null);
 
-  const filtered = useMemo(
-    () => filterProducts(products, { lowStockOnly, supplier }),
-    [products, lowStockOnly, supplier],
-  );
+  const filtered = useMemo(() => {
+    const rows = filterProducts(products, { lowStockOnly, supplier });
+    return sort ? sortInventory(rows, sort.key, sort.direction) : rows;
+  }, [products, lowStockOnly, supplier, sort]);
+
+  function toggleSort(column: InventorySortKey) {
+    setSort((current) =>
+      current?.key === column && current.direction === "asc"
+        ? { key: column, direction: "desc" }
+        : { key: column, direction: "asc" },
+    );
+  }
 
   const lowStockCount = useMemo(
     () => products.filter((product) => isLowStock(product)).length,
@@ -164,10 +224,10 @@ export function OpsTable({
             <tr className="border-b border-neutral-200 bg-neutral-50 text-xs font-medium uppercase tracking-wider text-ink-muted">
               <th scope="col" className="px-4 py-3">Product</th>
               <th scope="col" className="px-4 py-3">Supplier</th>
-              <th scope="col" className="px-4 py-3 text-right">Stock / Reorder</th>
+              <SortableHeader label="Stock / Reorder" name="stock" column="stock" sort={sort} onSort={toggleSort} />
               <th scope="col" className="px-4 py-3 text-right">Unit Cost</th>
-              <th scope="col" className="px-4 py-3 text-right">Retail</th>
-              <th scope="col" className="px-4 py-3 text-right">Margin</th>
+              <SortableHeader label="Retail" name="retail price" column="price" sort={sort} onSort={toggleSort} />
+              <SortableHeader label="Margin" name="gross margin" column="margin" sort={sort} onSort={toggleSort} />
               <th scope="col" className="px-4 py-3">Status</th>
             </tr>
           </thead>
