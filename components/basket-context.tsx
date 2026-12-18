@@ -33,6 +33,8 @@ interface BasketContextValue {
   closeBasket: () => void;
   addItem: (barcode: string) => void;
   updateQuantity: (barcode: string, delta: number) => void;
+  /** Sets an item's quantity outright; 0 or less removes it. */
+  setQuantity: (barcode: string, quantity: number) => void;
   clearBasket: () => void;
 }
 
@@ -89,6 +91,17 @@ export function BasketProvider({
     );
   }
 
+  function setQuantity(barcode: string, quantity: number) {
+    setOrderPlacedId(null);
+    setItems((current) => {
+      if (quantity <= 0) return current.filter((item) => item.barcode !== barcode);
+      if (!current.some((item) => item.barcode === barcode)) {
+        return [...current, { barcode, quantity }];
+      }
+      return current.map((item) => (item.barcode === barcode ? { ...item, quantity } : item));
+    });
+  }
+
   function clearBasket() {
     setItems([]);
   }
@@ -113,6 +126,7 @@ export function BasketProvider({
         closeBasket: () => setIsOpen(false),
         addItem,
         updateQuantity,
+        setQuantity,
         clearBasket,
       }}
     >
