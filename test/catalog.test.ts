@@ -2,13 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DIETARY_FILTERS,
+  WEEKLY_SPECIAL,
   calculateBasketTotals,
+  discountAmount,
   filterProducts,
   getAisles,
   getProductByBarcode,
   getProducts,
   grossMarginPct,
   isLowStock,
+  isOnPromo,
   matchesDietaryFilters,
   sortInventory,
   sortProducts,
@@ -63,6 +66,55 @@ test("calculateBasketTotals sums quantities and rounds currency cleanly", () => 
 
   assert.equal(totals.itemCount, 5);
   assert.equal(totals.subtotal, Math.round((spaghetti.price * 2 + water.price * 3) * 100) / 100);
+  assert.equal(totals.savings, 0, "no promo, no savings");
+  assert.equal(totals.total, totals.subtotal);
+});
+
+test("discountAmount takes a percent off to the cent and clamps the percent", () => {
+  assert.equal(discountAmount(10, 20), 2);
+  assert.equal(discountAmount(1.99, 20), 0.4); // 0.398 rounds up
+  assert.equal(discountAmount(3.33, 20), 0.67); // 0.666
+  assert.equal(discountAmount(5, 0), 0);
+  assert.equal(discountAmount(5, -10), 0);
+  assert.equal(discountAmount(5, 150), 5);
+});
+
+test("the Weekly Special is 20% off Pantry and applies only to Pantry products", () => {
+  assert.deepEqual(WEEKLY_SPECIAL, { aisle: "Pantry", percentOff: 20 });
+  const products = getProducts();
+  const pantry = products.filter((product) => isOnPromo(product, WEEKLY_SPECIAL));
+  assert.ok(pantry.length > 0);
+  assert.ok(pantry.every((product) => product.aisle === "Pantry"));
+  assert.equal(isOnPromo(pantry[0]!, null), false);
+  assert.equal(isOnPromo(pantry[0]!, { aisle: "Pantry", percentOff: 0 }), false);
+});
+
+test("calculateBasketTotals discounts Pantry lines and reports subtotal, savings and total", () => {
+  const base = getProducts()[0] as Product;
+  const products: Product[] = [
+    { ...base, barcode: "p1", aisle: "Pantry", price: 1.99 },
+    { ...base, barcode: "p2", aisle: "Pantry", price: 3.5 },
+    { ...base, barcode: "b1", aisle: "Beverages", price: 2.25 },
+  ];
+  const items = [
+    { barcode: "p1", quantity: 3 }, // 5.97, 20% = 1.194 → 1.19
+    { barcode: "p2", quantity: 1 }, // 3.50 → 0.70
+    { barcode: "b1", quantity: 2 }, // 4.50, not on promo
+    { barcode: "p2", quantity: 0 }, // ignored
+  ];
+
+  const totals = calculateBasketTotals(items, products, WEEKLY_SPECIAL);
+  assert.deepEqual(totals, { itemCount: 6, subtotal: 13.97, savings: 1.89, total: 12.08 });
+
+  const noPantry = calculateBasketTotals([{ barcode: "b1", quantity: 2 }], products, WEEKLY_SPECIAL);
+  assert.deepEqual(noPantry, { itemCount: 2, subtotal: 4.5, savings: 0, total: 4.5 });
+
+  assert.deepEqual(calculateBasketTotals([], products, WEEKLY_SPECIAL), {
+    itemCount: 0,
+    subtotal: 0,
+    savings: 0,
+    total: 0,
+  });
 });
 
 test("stockStatus is in above the reorder point, low at or below it, out at zero", () => {

@@ -13,7 +13,10 @@ import { SiteHeader } from "../components/site-header.tsx";
 import { Storefront } from "../components/storefront.tsx";
 import {
   DIETARY_FILTERS,
+  WEEKLY_SPECIAL,
+  calculateBasketTotals,
   filterProducts,
+  formatPrice,
   getAisles,
   getProducts,
   getSuppliers,
@@ -124,6 +127,8 @@ describe("storefront is agent-operable", () => {
       assert.ok(add.actions.includes("press"), `${add.label} should be pressable`);
     }
     find(snapshot, "Open basket, 0 items");
+    assert.equal(find(snapshot, "Shop Pantry specials").component, "button");
+    assert.equal(find(snapshot, "Dismiss Weekly Specials banner").component, "button");
     const sort = find(snapshot, "Sort products");
     assert.equal(sort.component, "select");
     assert.equal(sort.value, "featured");
@@ -175,6 +180,24 @@ describe("storefront is agent-operable", () => {
     const pantry = filterProducts(products, { aisle: "Pantry" }).map((product) => product.name);
     assert.deepEqual(shownProducts(), pantry);
     assert.deepEqual(find(agent().snapshot(), "Filter by aisle").value, ["Pantry"]);
+
+    const reset = await run([{ ref: "Filter by aisle", action: "setValue", args: ["All"] }]);
+    assert.equal(reset.ok, true, JSON.stringify(reset.error));
+    assert.equal(shownProducts().length, products.length);
+  });
+
+  test("agent shops Pantry specials from the Weekly Specials banner", async () => {
+    // Filters set beforehand give way, so the button lands on the whole Pantry aisle.
+    const result = await run([
+      { ref: "Search products", action: "setValue", args: ["cola"] },
+      { ref: "Shop Pantry specials", action: "press" },
+    ]);
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    const pantry = filterProducts(products, { aisle: "Pantry" }).map((product) => product.name);
+    assert.deepEqual(shownProducts(), pantry);
+    const snapshot = agent().snapshot();
+    assert.deepEqual(find(snapshot, "Filter by aisle").value, ["Pantry"]);
+    assert.equal(find(snapshot, "Search products").value, "");
 
     const reset = await run([{ ref: "Filter by aisle", action: "setValue", args: ["All"] }]);
     assert.equal(reset.ok, true, JSON.stringify(reset.error));
@@ -272,7 +295,21 @@ describe("storefront is agent-operable", () => {
     const refused = await run([{ ref: "Confirm order", action: "press" }]);
     assert.equal(refused.ok, false, "a refused confirmation must stop the step");
     assert.equal(confirmations.length, 1);
-    assert.match(confirmations[0]!, /^Places an order for 3 items/);
+    // Spaghetti is in Pantry, so the order is for the discounted total.
+    const spaghetti = products.find((product) => product.name === "Spaghetti Nº5")!;
+    const cola = products.find((product) => product.name === "Coca-Cola Zero Sugar")!;
+    const totals = calculateBasketTotals(
+      [
+        { barcode: spaghetti.barcode, quantity: 2 },
+        { barcode: cola.barcode, quantity: 1 },
+      ],
+      products,
+      WEEKLY_SPECIAL,
+    );
+    assert.ok(totals.savings > 0);
+    const drawerText = [find(agent().snapshot(), "Basket").text ?? []].flat().join(" | ");
+    assert.ok(drawerText.includes(`Pantry promo saves ${formatPrice(totals.savings)}`), drawerText);
+    assert.equal(confirmations[0], `Places an order for 3 items totalling ${formatPrice(totals.total)}`);
     assert.equal(container.ownerDocument.body.textContent?.includes("received"), false);
 
     confirmAnswer = true;
@@ -284,6 +321,15 @@ describe("storefront is agent-operable", () => {
     const closed = await run([{ ref: "Close basket", action: "press" }]);
     assert.equal(closed.ok, true, JSON.stringify(closed.error));
     find(agent().snapshot(), "Open basket, 0 items");
+  });
+
+  test("agent dismisses the Weekly Specials banner", async () => {
+    const result = await run([{ ref: "Dismiss Weekly Specials banner", action: "press" }]);
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    const names = onPage(agent().snapshot());
+    assert.ok(!names.includes("Shop Pantry specials"), "the banner's controls go with it");
+    assert.ok(!names.includes("Dismiss Weekly Specials banner"));
+    assert.equal(container.querySelector('section[aria-label="Weekly Specials"]'), null);
   });
 });
 
